@@ -1,0 +1,206 @@
+{
+  "name": "DADOS CIOT (CONCLUIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        544,
+        -80
+      ],
+      "id": "b4b74bf2-0037-4d54-8dcd-8b30c12a2b45",
+      "name": "XML"
+    },
+    {
+      "parameters": {
+        "command": "==powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.base64 }}'); [IO.File]::WriteAllBytes(\\\"C:\\\\caminho\\\\projeto\\\\RELATORIOS\\\\CIOTS\\\\{{ $json.nomeArquivo }}\\\", $bytes)\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -64
+      ],
+      "id": "38c8162a-4d2a-41c8-b076-efacb1f50f42",
+      "name": "Execute Command"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  // Entra na estrutura principal da NFe\n  const nfe = item.json.nfeProc?.NFe?.infNFe;\n  \n  if (!nfe) continue;\n  \n  const cepEmitente = nfe.emit?.enderEmit?.CEP ?? \"Não informado\";\n  const razaoDestinatario = nfe.dest?.xNome ?? \"Não informado\";\n  const cnpjDestinatario = nfe.dest?.CNPJ ?? nfe.dest?.CPF ?? \"Não informado\";\n  const cepDestinatario = nfe.dest?.enderDest?.CEP ?? \"Não informado\";\n  const placaVeiculo = nfe.transp?.veicTransp?.placa ?? \"Não informado\";\n\n  // Extrair o Peso Bruto\n  let pesoBruto = nfe.transp?.vol?.pesoB ?? \"Não informado\";\n  \n  // Se o peso bruto vier, formata substituindo o ponto por vírgula para ficar igual ao PDF\n  if (pesoBruto !== \"Não informado\") {\n      pesoBruto = String(pesoBruto).replace('.', ',');\n  }\n\n  // Bloco de extração do DT corrigido por tamanho fixo\n  const infoComplementar = nfe.infAdic?.infCpl ?? \"\";\n  const regexDT = /\\bDT\\s*:?\\s*(\\d{8})/i; \n  const match = infoComplementar.match(regexDT);\n  \n  const numeroNF = nfe.ide?.nNF ?? \"Sem_Nome\";\n  const dtEncontrada = match ? match[1] : numeroNF;\n\n  // Monta o layout com o PESO BRUTO na última linha\n  const conteudoTXT = `CEP EMITENTE: ${cepEmitente}\nRAZÃO SOCIAL DESTINATÁRIO: ${razaoDestinatario}\nCNPJ DESTINATÁRIO: ${cnpjDestinatario}\nCEP DESTINATÁRIO: ${cepDestinatario}\nPLACA VEÍCULO: ${placaVeiculo}\nPESO BRUTO: ${pesoBruto}\nCMN: 1904`\n\n  // Converte o textão em Base64 direto no código\n  const conteudoBase64 = Buffer.from(conteudoTXT, 'utf8').toString('base64');\n\n  resultados.push({\n    json: {\n      dt: dtEncontrada,\n      conteudo: conteudoTXT,\n      nomeArquivo: `${dtEncontrada}.txt`,\n      base64: conteudoBase64 \n    }\n  });\n}\n\nreturn resultados;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        -80
+      ],
+      "id": "8c2cd5d2-70a6-4bfb-97c6-9e76f5c81b86",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  if (item.binary) {\n    for (const key of Object.keys(item.binary)) {\n      const anexo = item.binary[key];\n      \n      if (anexo.fileName && anexo.fileName.toLowerCase().endsWith('.xml')) {\n        resultados.push({\n          json: item.json,\n          binary: { data: anexo } // Deixa o arquivo isolado aqui\n        });\n        break; \n      }\n    }\n  }\n}\nreturn resultados;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        -80
+      ],
+      "id": "3abe54ed-5b40-419c-9b5e-ad5e77a502e5",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        -80
+      ],
+      "id": "fdbfe3ce-0ded-484b-b4c1-ecee4fb9a757",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "format": "resolved",
+        "options": {
+          "customEmailConfig": "[\"UNSEEN\", [\"FROM\", \"remetente.nfe@exemplo.com.br\"]]",
+          "forceReconnect": 0.5,
+          "trackLastMessageId": false
+        }
+      },
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        -80
+      ],
+      "id": "9ace3774-9f9e-4f87-b065-8aac486b500c",
+      "name": "Email Trigger (IMAP)",
+      "notesInFlow": false,
+      "credentials": {
+        "imap": {
+          "id": "CREDENTIAL_ID",
+          "name": "IMAP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        976,
+        -80
+      ],
+      "id": "a2bdb5d2-6729-4fd4-a26f-e18143affb46",
+      "name": "Loop Over Items"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "XML": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "XML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Execute Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Command": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "c1a34bd4-a966-488c-8f78-1385d8203e3d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "Q8Tvse8FokwEomo4",
+  "tags": []
+}

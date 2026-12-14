@@ -1,0 +1,549 @@
+{
+  "name": "LUPEON CSV (CONCLUIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARQUIVO",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "57d8efa0-4bc2-46df-a75e-3c3aae2f99c8",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "3c06956b-d569-40e4-ad34-5de04e92555d",
+              "leftValue": "={{ $json.STATUS }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7f85c9ae-adea-4c7d-95c8-b1b3d0efaaaf",
+              "leftValue": "={{ $json.NF }}",
+              "rightValue": "2",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "5b6cbae0-949c-4482-8ff2-f5000e20ff0a",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nif (items.length === 0) {\n  return [{ json: { base64: '' } }];\n}\n\n// Pega os cabeçalhos das colunas\nconst headers = Object.keys(items[0].json);\n\n// Monta as linhas do CSV\nconst csvRows = [];\ncsvRows.push(headers.join(','));\n\nfor (const item of items) {\n  const values = headers.map(header => {\n    const val = item.json[header] ?? '';\n    return `\"${String(val).replace(/\"/g, '\"\"')}\"`;\n  });\n  csvRows.push(values.join(','));\n}\n\n// Converte o CSV para Base64 puro em memória\nconst csvText = csvRows.join('\\n');\nconst base64Text = Buffer.from(csvText, 'utf-8').toString('base64');\n\nreturn [{ json: { base64: base64Text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "926831c1-f9f7-4c2f-920b-5234790f2928",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "beafe0ba-6066-4bfe-9212-b01637b0f036",
+              "leftValue": "={{ $json.STATUS }}",
+              "rightValue": "PRONTO PARA SUBIR",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        432,
+        208
+      ],
+      "id": "87bf6f21-100c-416e-b49e-5e233cd810ea",
+      "name": "Filter1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nif (items.length === 0) {\n  return [{ json: { base64: '' } }];\n}\n\n// Pega os cabeçalhos das colunas\nconst headers = Object.keys(items[0].json);\n\n// Monta as linhas do CSV\nconst csvRows = [];\ncsvRows.push(headers.join(','));\n\nfor (const item of items) {\n  const values = headers.map(header => {\n    const val = item.json[header] ?? '';\n    return `\"${String(val).replace(/\"/g, '\"\"')}\"`;\n  });\n  csvRows.push(values.join(','));\n}\n\n// Converte o CSV para Base64 puro em memória\nconst csvText = csvRows.join('\\n');\nconst base64Text = Buffer.from(csvText, 'utf-8').toString('base64');\n\nreturn [{ json: { base64: base64Text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        736,
+        208
+      ],
+      "id": "fe1e152e-d0a1-46ca-aa0d-fcbcbf3ed39d",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "command": "=powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.base64 }}'); [IO.File]::WriteAllBytes('C:\\caminho\\projeto\\RELATORIOS\\Relatorio-PAD\\subir.csv', $bytes)\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        208
+      ],
+      "id": "a6af021a-0e86-49ad-990c-33ce99061e4a",
+      "name": "Execute Command1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "beafe0ba-6066-4bfe-9212-b01637b0f036",
+              "leftValue": "={{ $json.STATUS }}",
+              "rightValue": "OC PRONTO PARA SUBIR",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        -192
+      ],
+      "id": "3e116ff6-64ba-428c-9d5c-f3ff61919e17",
+      "name": "Filter3"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nif (items.length === 0) {\n  return [{ json: { base64: '' } }];\n}\n// Pega os cabeçalhos das colunas\nconst headers = Object.keys(items[0].json);\n\n// Monta as linhas do CSV\nconst csvRows = [];\ncsvRows.push(headers.join(','));\n\nfor (const item of items) {\n  const values = headers.map(header => {\n    const val = item.json[header] ?? '';\n    return `\"${String(val).replace(/\"/g, '\"\"')}\"`;\n  });\n  csvRows.push(values.join(','));\n}\n\n// Converte o CSV para Base64 puro em memória\nconst csvText = csvRows.join('\\n');\nconst base64Text = Buffer.from(csvText, 'latin1').toString('base64');\n\n\nreturn [{ json: { base64: base64Text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        -192
+      ],
+      "id": "045849d3-3d71-4881-b996-aad21d9e59a8",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "command": "=powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.base64 }}'); [IO.File]::WriteAllBytes('C:\\caminho\\projeto\\RELATORIOS\\Relatorio-PAD\\subir-oc.csv', $bytes)\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1008,
+        -192
+      ],
+      "id": "a8ca9bc1-588d-4223-9775-668b6df1c329",
+      "name": "Execute Command2"
+    },
+    {
+      "parameters": {
+        "command": "=powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.base64 }}'); [IO.File]::WriteAllBytes('C:\\caminho\\projeto\\RELATORIOS\\Relatorio-PAD\\pendentes.csv', $bytes)\""
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1056,
+        0
+      ],
+      "id": "655fcb32-7fa1-4733-bbe5-415e08e8542e",
+      "name": "Execute Command"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4b0f3bb7-d973-40f1-b662-c1ed1401d9c8",
+              "leftValue": "={{ $json.EVENTO.toUpperCase() }}",
+              "rightValue": "RETORNO",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        384,
+        -192
+      ],
+      "id": "7aa374ca-3534-4777-830a-fcd578183619",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a653c065-8d70-42b9-aaaa-f7b4b52e887e",
+              "name": "EVENTO",
+              "value": "DEVOLUÇÃO TOTAL",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        528,
+        -288
+      ],
+      "id": "3ceb5f6f-a818-49d4-a8ff-263279431511",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        -192
+      ],
+      "id": "43cd8e56-3758-4949-bd02-f16a3aa9b197",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "function contarItens(nomeDoNo) {\n  try {\n    return $(nomeDoNo).all().length;\n  } catch (e) {\n    return 0;\n  }\n}\n\nconst qtd1 = contarItens('Filter3');\nconst qtd2 = contarItens('Filter');\nconst qtd3 = contarItens('Filter1');\n\nconst msg1 = qtd1 > 0 \n  ? `Arquivo 1 - OC's para subir: gerado com ${qtd1} documento(s)` \n  : `Arquivo 1: sem registros para gerar o arquivo`;\n\nconst msg2 = qtd2 > 0 \n  ? `Arquivo 2 - NF's para baixar: gerado com ${qtd2} documento(s)` \n  : `Arquivo 2: sem registros para gerar o arquivo`;\n\nconst msg3 = qtd3 > 0 \n  ? `Arquivo 3 - Fretes para subir: gerado com ${qtd3} documento(s)` \n  : `Arquivo 3: sem registros para gerar o arquivo`;\n\nreturn [\n  {\n    json: {\n      resumo: `${msg1}\\n${msg2}\\n${msg3}`\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        464
+      ],
+      "id": "1e66185c-5504-4f3b-9715-cd859177a604",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"mensagem\": {{ JSON.stringify($json.resumo) }}\n}\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1328,
+        464
+      ],
+      "id": "4994f0a5-019c-4cfb-85ff-6ca6c06b6aa5",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        464
+      ],
+      "id": "827f82e7-2e52-44d2-9478-95565b45ff35",
+      "name": "Wait",
+      "webhookId": "2f6ca7a3-6d30-4639-ad7c-e8d6b946aa2d"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "seu-webhook-path",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "a3ce3650-e887-48ec-adf7-d905d14149ab",
+      "name": "Webhook",
+      "webhookId": "seu-webhook-path"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filter1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filter3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Execute Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Execute Command1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter3": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Execute Command2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Command2": {
+      "main": [
+        []
+      ]
+    },
+    "Execute Command": {
+      "main": [
+        []
+      ]
+    },
+    "Execute Command1": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "339502c8-0c21-42a8-81ec-fddd3162d728",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "NCg35TvsfYpCyqL8",
+  "tags": []
+}

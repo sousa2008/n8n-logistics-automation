@@ -15,8 +15,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
-        -1120,
-        16
+        -1392,
+        32
       ],
       "id": "6589a8cd-c0af-4e28-8374-ccf58e2454f4",
       "name": "Schedule Trigger"
@@ -28,11 +28,12 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        -912,
-        16
+        -1200,
+        32
       ],
       "id": "9e05fc2d-a307-4d72-9391-18544b1cabb2",
-      "name": "VERIFICAR PASTA"
+      "name": "VERIFICAR PASTA",
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -91,12 +92,12 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n  if (!texto) { continue; }\n\n  \nlet matchNF = texto.match(\n  /\\bNF\\s*[-:]?\\s*([\\d\\s,-]+?)\\s*(?:-?\\s*VALOR\\s+NF\\b|ZONA\\b)/i\n\n);\n\nif (!matchNF) {\n  continue\n}\n\nconst blocoNF = matchNF[1].trim();\n\nlet nfPepsico = blocoNF;\nlet nfPepsico2 = null;\n\nif (blocoNF.includes('-') || blocoNF.includes(',')) {\n  const partes = blocoNF.split(/[,-]/);\n\n  nfPepsico = partes[0].trim();\n  nfPepsico2 = partes[1].trim();\n}\n\n  // Busca o número da nota da MA2 (corrigido com \\b para não pegar a data/identificador)\n  const matchNfMa2 = texto.match(\n    /N[uú]mero\\s+da\\s+Nota[\\s\\S]{0,150}?\\b(\\d{5,})\\b/i\n  );\n  // (\\d{5,}) - Indica que aceita números com pelo menos 5 termos e guarda como a informação de matchNfMa2\n\n  resultados.push({\n    json: {\n      arquivo: item.json.arquivo,\n      caminho: item.json.caminho,\n      \"NF Remessa PepsiCo\": nfPepsico, \n      \"NF Remessa PepsiCo 2\": nfPepsico2, // Nova chave dinâmica\n      \"NF MA2\": matchNfMa2 ? matchNfMa2[1] : null, // Agora vai extrair \"00025069\" perfeitamente\n      status: 'dados extraídos'\n    }\n  });\n}\n\nreturn resultados;\n"
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n  if (!texto) { continue; }\n\n    // 1. EXTRAÇÃO NF PEPSICO (Procura os layouts em ordem de prioridade)\n    let nfPepsico = null;\n    let nfPepsico2 = null;\n    let blocoNF = null;\n  \n    // Prioridade 1A: Layout ATUAL (\"Número da Nota e valor 384995/126.443,53\")\n    const matchNovoPosValor = texto.match(/N[uú]mero\\s+da\\s+Nota\\s+e\\s+valor\\s+([\\d\\s,-]+?)(?=\\s*\\/|\\s+Peso|\\r?\\n|$)/i);\n\n    // Prioridade 1B: Layout ANTERIOR (\"Número da Nota 384529 e valor\")\n    const matchNovoPreValor = texto.match(/N[uú]mero\\s+da\\s+Nota\\s+([\\d\\s,-]+?)\\s+e\\s+valor/i);\n    \n    // Prioridade 2: Layout ANTIGO ancorado no \"VALOR NF\" (\"NF: 0381101 - VALOR NF\")\n    const matchAntigoValor = texto.match(/\\bNF\\s*[-:]?\\s*([\\d\\s,-]+?)\\s*(?:-?\\s*VALOR\\s+NF\\b)/i);\n    \n    // Prioridade 3: Layout ANTIGO ancorado no \"ZONA\" (\"NF 12345 ZONA\")\n    const matchAntigoZona = texto.match(/\\bNF\\s*[-:]?\\s*([\\d\\s,-]+?)\\s+(?:ZONA\\b)/i);\n  \n    if (matchNovoPosValor) {\n        blocoNF = matchNovoPosValor[1];\n    } else if (matchNovoPreValor) {\n        blocoNF = matchNovoPreValor[1];\n    } else if (matchAntigoValor) {\n        blocoNF = matchAntigoValor[1];\n    } else if (matchAntigoZona) {\n        blocoNF = matchAntigoZona[1];\n    } else {\n        // Prioridade 4 (Fallback): Pega o ÚLTIMO \"NF\" caso não tenha âncora\n        const matchesTodos = [...texto.matchAll(/\\bNF\\s*[-:]?\\s*([0-9]+(?:\\s*[,-]\\s*[0-9]+)*)/gi)];\n        if (matchesTodos.length > 0) {\n            blocoNF = matchesTodos[matchesTodos.length - 1][1];\n        }\n    }\n  \n    if (blocoNF) {\n        blocoNF = blocoNF.replace(/\\r?\\n|\\r/g, ' ').trim();\n        if (blocoNF.includes('-') || blocoNF.includes(',')) {\n            const partes = blocoNF.split(/[,-]/);\n            nfPepsico = partes[0].trim();\n            if (partes[1]) nfPepsico2 = partes[1].trim();\n        } else {\n            nfPepsico = blocoNF;\n        }\n    }\n  \n    if (!nfPepsico) {\n        continue;\n    }\n\n  // 2. EXTRAÇÃO NF MA2 (Busca o número da nota que fica exatamente acima da Data/Hora de Emissão)\n  const matchNfMa2 = texto.match(/(\\d{5,8})(?:\\n|\\\\n|\\s)+\\d{2}\\/\\d{2}\\/\\d{4}\\s+\\d{2}:\\d{2}:\\d{2}/i);\n\n  resultados.push({\n    json: {\n      arquivo: item.json.arquivo,\n      caminho: item.json.caminho,\n      \"NF Remessa PepsiCo\": nfPepsico, \n      \"NF Remessa PepsiCo 2\": nfPepsico2, \n      \"NF MA2\": matchNfMa2 ? matchNfMa2[1] : null,\n      status: 'dados extraídos'\n    }\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        448,
+        480,
         32
       ],
       "id": "b57ebe3b-4122-4b1e-8645-9bf3b583bced",
@@ -105,11 +106,11 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://webmail.jetmailx.com.br/service/soap",
+        "url": "https://seu-webmail.exemplo.com.br/service/soap",
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/xml",
-        "body": "<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">   <soap:Body>     <AuthRequest xmlns=\"urn:zimbraAccount\">       <account by=\"name\">EMAIL-AQUI</account>       <password>SENHA-AQUI</password>     </AuthRequest>   </soap:Body> </soap:Envelope>",
+        "body": "<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">   <soap:Body>     <AuthRequest xmlns=\"urn:zimbraAccount\">       <account by=\"name\">SEU_EMAIL_AQUI</account>       <password>SUA_SENHA_AQUI</password>     </AuthRequest>   </soap:Body> </soap:Envelope>",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -124,7 +125,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://webmail.jetmailx.com.br/service/soap",
+        "url": "https://seu-webmail.exemplo.com.br/service/soap",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -137,7 +138,7 @@
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/xml",
-        "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\n  <soap:Body>\n    <SearchRequest xmlns=\"urn:zimbraMail\" types=\"message\">\n      <query>subject:\"{{ $('EXTRAIR DADOS PDF').item.json[\"NF Remessa PepsiCo\"].split(' ')[0].replace(/^0+/, '') }}\"</query>\n    </SearchRequest>\n  </soap:Body>\n</soap:Envelope>",
+        "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\n  <soap:Body>\n    <SearchRequest xmlns=\"urn:zimbraMail\" types=\"message\">\n      <query>subject:\"Envio da NFe\" subject:\"{{ $('EXTRAIR DADOS PDF').item.json[\"NF Remessa PepsiCo\"].split(' ')[0].replace(/^0+/, '') }}\"</query>\n    </SearchRequest>\n  </soap:Body>\n</soap:Envelope>",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
@@ -169,13 +170,13 @@
             {
               "id": "5197c63e-23ec-4bcb-a1e2-0d5c6a512d1b",
               "name": "CNPJ Embarcador",
-              "value": "CNPJ-AQUI",
+              "value": "00000000000000",
               "type": "string"
             },
             {
               "id": "9b865c1c-ae45-48ef-8d7c-2c94e0c480b2",
               "name": "CNPJ Transportadora",
-              "value": "CNPJ-AQUI",
+              "value": "00000000000000",
               "type": "string"
             },
             {
@@ -337,7 +338,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://webmail.jetmailx.com.br/service/soap",
+        "url": "https://seu-webmail.exemplo.com.br/service/soap",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -364,7 +365,7 @@
     },
     {
       "parameters": {
-        "url": "https://webmail.jetmailx.com.br/service/home/EMAIL-AQUI/",
+        "url": "https://seu-webmail.exemplo.com.br/service/home/SEU_EMAIL_AQUI/",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
@@ -409,12 +410,12 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\n\nconst validos = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n\n  if (!texto) {\n    console.log('PDF SEM TEXTO');\n    continue;\n  }\n\n  const temPrefeitura =\n    /PREFEITURA DO MUNIC[IÍ]PIO DE S[AÃ]O PAULO/i.test(texto);\n\n  const temNumeroNota =\n    /N[uú]mero\\s+da\\s+Nota/i.test(texto);\n\n  const temDiscriminacao =\n    /DISCRIMINA[CÇ][AÃ]O\\s+DE\\s+SERVI[CÇ]OS/i.test(texto);\n\nconst temNF =\n  /\\bNF\\s*[-:]?\\s*\\d+/i.test(texto);\n\n  const ehNfse =\n    temPrefeitura &&\n    temNumeroNota &&\n    temDiscriminacao &&\n    temNF;\n\n  if (!ehNfse) {\n    console.log('========== PDF DESCARTADO ==========');\n    console.log('Tem Prefeitura:', temPrefeitura);\n    console.log('Tem Número da Nota:', temNumeroNota);\n    console.log('Tem Discriminação:', temDiscriminacao);\n    console.log('Tem NF:', temNF);\n    console.log(\n      'Trechos com NF:',\n      texto.match(/.{0,80}\\bNF\\b.{0,120}/gi)\n    );\n    console.log('====================================');\n\n    continue;\n  }\n\n  validos.push({\n    json: {\n      ...item.json,\n      status: 'NFS-e válida'\n    },\n    binary: item.binary\n  });\n}\n\nreturn validos;"
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n\n  if (!texto) {\n    resultados.push({\n      json: {\n        arquivo: item.json.arquivo || 'Desconhecido',\n        status: 'erro_validacao',\n        motivoErro: 'PDF sem texto extraível (possível imagem/scan)'\n      }\n    });\n    continue;\n  }\n\n  const temPrefeitura = /PREFEITURA DO MUNIC[IÍ]PIO DE S[AÃ]O PAULO/i.test(texto);\n  const temNumeroNota = /N[uú]mero\\s+da\\s+Nota/i.test(texto);\n  const temDiscriminacao = /DISCRIMINA[CÇ][AÃ]O\\s+DE\\s+SERVI[CÇ]OS/i.test(texto);\n  const temNF = /(\\bNF\\s*[-:]?\\s*\\d+|N[uú]mero\\s+da\\s+Nota\\s+(?:e\\s+valor\\s+)?\\d+)/i.test(texto);\n\n  const ehNfse = temPrefeitura && temNumeroNota && temDiscriminacao && temNF;\n\n  if (!ehNfse) {\n    const falhas = [];\n    if (!temPrefeitura) falhas.push('Prefeitura');\n    if (!temNumeroNota) falhas.push('Número da Nota');\n    if (!temDiscriminacao) falhas.push('Discriminação');\n    if (!temNF) falhas.push('Padrão de NF');\n\n    resultados.push({\n      json: {\n        arquivo: item.json.arquivo || 'Desconhecido',\n        caminho: item.json.caminho || '',\n        status: 'erro_validacao',\n        motivoErro: `Falhou em: ${falhas.join(', ')}`,\n        trechoTexto: texto.slice(0, 600)\n      }\n    });\n    continue;\n  }\n\n  resultados.push({\n    json: {\n      ...item.json,\n      status: 'NFS-e válida'\n    },\n    binary: item.binary\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        208,
+        240,
         32
       ],
       "id": "9263a0c6-0809-42b2-b377-3e268a467049",
@@ -475,7 +476,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const item = $input.item;\n\n// Verifica se o CSV existe\nif (!item.binary?.data) {\n  throw new Error('O CSV não possui o arquivo binário \"data\".');\n}\n\n// Recupera o conteúdo real do CSV\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nif (!buffer || buffer.length === 0) {\n  throw new Error('O CSV está vazio.');\n}\n\n// O GERAR CSV já criou o arquivo com o RPS no nome.\n// Ex.: 25160.csv → RPS 25160\nconst nomeArquivoCSV = item.binary.data.fileName;\n\nif (!nomeArquivoCSV) {\n  throw new Error('O CSV não possui nome de arquivo.');\n}\n\nconst numeroRps = nomeArquivoCSV\n  .trim()\n  .replace(/\\.csv$/i, '');\n\nif (!/^\\d+$/.test(numeroRps)) {\n  throw new Error(\n    `Nome de arquivo inesperado: \"${nomeArquivoCSV}\". RPS extraído: \"${numeroRps}\".`\n  );\n}\n\nif (!numeroRps) {\n  throw new Error(\n    'Não foi possível obter o Número Documento RPS pelo nome do CSV.'\n  );\n}\n\n// Remove zeros à esquerda para localizar o PDF físico\nconst numeroPdf = String(numeroRps).replace(/^0+/, '');\n\nif (!numeroPdf) {\n  throw new Error(\n    `O RPS \"${numeroRps}\" não possui um número válido para localizar o PDF.`\n  );\n}\n\nconst nomePdf = `${numeroPdf}.pdf`;\n\nreturn {\n  json: {\n    ...item.json,\n\n    numeroRps: numeroRps,\n\n    nomeArquivoCSV: `${numeroRps}.csv`,\n\n    base64CSV: buffer.toString('base64'),\n\n    caminhoCSV:\n      `\\\\CAMINHO-SERVIDO-AQUI\\\\${numeroRps}.csv`,\n\n    caminhoPDF:\n      `Z:\\\\${nomePdf}`\n  }\n};"
+        "jsCode": "const item = $input.item;\n\n// Verifica se o CSV existe\nif (!item.binary?.data) {\n  throw new Error('O CSV não possui o arquivo binário \"data\".');\n}\n\n// Recupera o conteúdo real do CSV\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nif (!buffer || buffer.length === 0) {\n  throw new Error('O CSV está vazio.');\n}\n\n// O GERAR CSV já criou o arquivo com o RPS no nome.\n// Ex.: 25160.csv → RPS 25160\nconst nomeArquivoCSV = item.binary.data.fileName;\n\nif (!nomeArquivoCSV) {\n  throw new Error('O CSV não possui nome de arquivo.');\n}\n\nconst numeroRps = nomeArquivoCSV\n  .trim()\n  .replace(/\\.csv$/i, '');\n\nif (!/^\\d+$/.test(numeroRps)) {\n  throw new Error(\n    `Nome de arquivo inesperado: \"${nomeArquivoCSV}\". RPS extraído: \"${numeroRps}\".`\n  );\n}\n\nif (!numeroRps) {\n  throw new Error(\n    'Não foi possível obter o Número Documento RPS pelo nome do CSV.'\n  );\n}\n\n// Remove zeros à esquerda para localizar o PDF físico\nconst numeroPdf = String(numeroRps).replace(/^0+/, '');\n\nif (!numeroPdf) {\n  throw new Error(\n    `O RPS \"${numeroRps}\" não possui um número válido para localizar o PDF.`\n  );\n}\n\nconst nomePdf = `${numeroPdf}.pdf`;\n\nreturn {\n  json: {\n    ...item.json,\n\n    numeroRps: numeroRps,\n\n    nomeArquivoCSV: `${numeroRps}.csv`,\n\n    base64CSV: buffer.toString('base64'),\n\n    caminhoCSV:\n      `\\\\\\\\SERVIDOR\\\\PastaCompartilhada\\\\${numeroRps}.csv`,\n\n    caminhoPDF:\n      `Z:\\\\${nomePdf}`\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -488,7 +489,7 @@
     },
     {
       "parameters": {
-        "command": "=powershell -NoProfile -Command \"$rps='{{ $json.stdout.trim().replace(/\\.csv$/i, '') }}'; if ([string]::IsNullOrWhiteSpace($rps)) { throw 'RPS não recebido do node SALVAR CSV.' }; $numero=$rps.TrimStart('0'); if ([string]::IsNullOrWhiteSpace($numero)) { throw 'Número RPS inválido: ' + $rps }; $arquivo='Z:\\' + $numero + '.pdf'; $destino='\\ENDEREÇO-AQUI\\' + $numero + '.pdf'; Write-Output ('RPS recebido: ' + $rps); Write-Output ('PDF de origem: ' + $arquivo); Write-Output ('Destino: ' + $destino); if (!(Test-Path -LiteralPath $arquivo)) { throw 'PDF de origem não encontrado: ' + $arquivo }; Move-Item -LiteralPath $arquivo -Destination $destino -Force; if (!(Test-Path -LiteralPath $destino)) { throw 'O PDF não foi encontrado no destino após a movimentação: ' + $destino }; Write-Output ('PDF movido com sucesso: ' + $destino)\""
+        "command": "=powershell -NoProfile -Command \"$rps='{{ $json.stdout.trim().replace(/\\.csv$/i, '') }}'; if ([string]::IsNullOrWhiteSpace($rps)) { throw 'RPS não recebido do node SALVAR CSV.' }; $numero=$rps.TrimStart('0'); if ([string]::IsNullOrWhiteSpace($numero)) { throw 'Número RPS inválido: ' + $rps }; $arquivo='Z:\\' + $numero + '.pdf'; $destino='\\\\SERVIDOR\\PastaCompartilhada\\' + $numero + '.pdf'; Write-Output ('RPS recebido: ' + $rps); Write-Output ('PDF de origem: ' + $arquivo); Write-Output ('Destino: ' + $destino); if (!(Test-Path -LiteralPath $arquivo)) { throw 'PDF de origem não encontrado: ' + $arquivo }; Move-Item -LiteralPath $arquivo -Destination $destino -Force; if (!(Test-Path -LiteralPath $destino)) { throw 'O PDF não foi encontrado no destino após a movimentação: ' + $destino }; Write-Output ('PDF movido com sucesso: ' + $destino)\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -522,8 +523,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -928,
-        -656
+        -1216,
+        -640
       ],
       "id": "8b575483-95e7-4997-8b83-dca5b2724ce3",
       "name": "Sticky Note"
@@ -612,13 +613,13 @@
             {
               "id": "5197c63e-23ec-4bcb-a1e2-0d5c6a512d1b",
               "name": "CNPJ Embarcador",
-              "value": "CNPJ-AQUI",
+              "value": "00000000000000",
               "type": "string"
             },
             {
               "id": "9b865c1c-ae45-48ef-8d7c-2c94e0c480b2",
               "name": "CNPJ Transportadora",
-              "value": "CNPJ-AQUI",
+              "value": "00000000000000",
               "type": "string"
             },
             {
@@ -630,19 +631,19 @@
             {
               "id": "787bfc66-0ee7-4d5e-912c-5e94c1b9cc54",
               "name": "Razao Destinatário",
-              "value": "RAZAO-AQUI",
+              "value": "=Pepsico do Brasil",
               "type": "string"
             },
             {
               "id": "1a1f1439-b764-4aa1-ba92-ca6c61cb3733",
               "name": "CNPJ Destinatário",
-              "value": "=CNPJ-AQUI",
+              "value": "=00000000000000",
               "type": "string"
             },
             {
               "id": "c007bd88-c6f2-4d00-b9fe-f158f95da986",
               "name": "CEP Origem",
-              "value": "CEP-AQUI",
+              "value": "=00000000",
               "type": "string"
             },
             {
@@ -702,7 +703,7 @@
             {
               "id": "c776d5ec-3794-483a-bac6-9937a5b0a358",
               "name": "CEP Destino",
-              "value": "CEP-AQUI",
+              "value": "=00000000",
               "type": "string"
             },
             {
@@ -758,7 +759,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n\n  if (!texto) {\n    continue;\n  }\n\n\n\n\nlet matchNF = texto.match(\n  /\\bNF\\s*[-:]?\\s*(\\d+)/\n);\n\nif (!matchNF) {\n  throw new Error(\n    `O PDF ${item.json.arquivo || ''} não possui o campo \"NF:\".`\n  );\n}\n\nconst nfPepsico = matchNF[1];\n\n\n\n  // 2. NÚMERO DOCUMENTO RPS / NOTA MA2\n\n  const matchNfMa2 = texto.match(\n    /N[uú]mero\\s+da\\s+Nota[\\s\\S]*?(\\d{5,})\\s+\\d{2}\\/\\d{2}\\/\\d{4}/i\n  );\n\n  if (!matchNfMa2) {\n    throw new Error(\n      `Não foi possível encontrar o Número Documento RPS / Nota MA2 no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const nfMa2 = matchNfMa2[1];\n\n  // 3. DATA DE EMISSÃO\n\n  const matchDataEmissao = texto.match(\n    /\\d{5,}\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+\\d{2}:\\d{2}:\\d{2}/\n  );\n\n  if (!matchDataEmissao) {\n    throw new Error(\n      `Não foi possível encontrar a Data de Emissão no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const dataEmissao = matchDataEmissao[1];\n\n  // 4. VALOR TOTAL DO FRETE / SERVIÇO\n\n  const matchValorFrete = texto.match(\n    /VALOR\\s+TOTAL\\s+DO\\s+SERVI[CÇ]O\\s*=\\s*R\\$\\s*([\\d.]+,\\d{2})/i\n  );\n\n  if (!matchValorFrete) {\n    throw new Error(\n      `Não foi possível encontrar o Valor Total do Serviço no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const valorTotalFrete = matchValorFrete[1].replace(/\\./g, '');\n\n// 5. NOME DA TARIFA\nlet matchNomeTarifa = texto.match(\n  /\\bEVENTO\\s+(\\S+)/i\n);\n\nif (!matchNomeTarifa) {\n  matchNomeTarifa = texto.match(\n    /\\bCARRETA\\s+(FRETE|REENTREGA|RETORNO|DESCARGA)\\b/i\n  );\n}\n\nconst nomeTarifa = matchNomeTarifa\n  ? matchNomeTarifa[1].toUpperCase()\n  : null;\n\n  resultados.push({\n    json: {\n      arquivo: item.json.arquivo,\n      caminho: item.json.caminho,\n      \"NF Remessa PepsiCo\": nfPepsico,\n      \"Número Documento RPS\": nfMa2,\n      \"Data Emissão\": dataEmissao,\n      \"Valor Total Frete\": valorTotalFrete,\n      \"Nome Tarifa\": nomeTarifa,\n      status: 'dados extraídos'\n    }\n  });\n}\n\nreturn resultados;"
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const texto = item.json.text || '';\n\n  if (!texto) {\n    continue;\n  }\n\n  // 1. EXTRAÇÃO NF PEPSICO (Procura os layouts em ordem de prioridade)\n  let nfPepsico = null;\n  let nfPepsico2 = null;\n  let blocoNF = null;\n\n  // Prioridade 1A: Layout ATUAL (\"Número da Nota e valor 384988/1123.832,90\")\n  const matchNovoPosValor = texto.match(/N[uú]mero\\s+da\\s+Nota\\s+e\\s+valor\\s+([\\d\\s,-]+?)(?=\\s*\\/|\\s+Peso|\\r?\\n|$)/i);\n\n  // Prioridade 1B: Layout ANTERIOR (\"Número da Nota 384529 e valor\")\n  const matchNovoPreValor = texto.match(/N[uú]mero\\s+da\\s+Nota\\s+([\\d\\s,-]+?)\\s+e\\s+valor/i);\n  \n  // Prioridade 2: Layout ANTIGO ancorado no \"VALOR NF\" (\"NF: 0381101 - VALOR NF\")\n  const matchAntigoValor = texto.match(/\\bNF\\s*[-:]?\\s*([\\d\\s,-]+?)\\s*(?:-?\\s*VALOR\\s+NF\\b)/i);\n  \n  // Prioridade 3: Layout ANTIGO ancorado no \"ZONA\" (\"NF 12345 ZONA\")\n  const matchAntigoZona = texto.match(/\\bNF\\s*[-:]?\\s*([\\d\\s,-]+?)\\s+(?:ZONA\\b)/i);\n\n  if (matchNovoPosValor) {\n    blocoNF = matchNovoPosValor[1];\n  } else if (matchNovoPreValor) {\n    blocoNF = matchNovoPreValor[1];\n  } else if (matchAntigoValor) {\n    blocoNF = matchAntigoValor[1];\n  } else if (matchAntigoZona) {\n    blocoNF = matchAntigoZona[1];\n  } else {\n    // Prioridade 4 (Fallback): Pega o ÚLTIMO \"NF\" caso não tenha âncora\n    const matchesTodos = [...texto.matchAll(/\\bNF\\s*[-:]?\\s*([0-9]+(?:\\s*[,-]\\s*[0-9]+)*)/gi)];\n    if (matchesTodos.length > 0) {\n      blocoNF = matchesTodos[matchesTodos.length - 1][1];\n    }\n  }\n\n  if (blocoNF) {\n    blocoNF = blocoNF.replace(/\\r?\\n|\\r/g, ' ').trim();\n    if (blocoNF.includes('-') || blocoNF.includes(',')) {\n      const partes = blocoNF.split(/[,-]/);\n      nfPepsico = partes[0].trim();\n      if (partes[1]) nfPepsico2 = partes[1].trim();\n    } else {\n      nfPepsico = blocoNF;\n    }\n  }\n\n  if (!nfPepsico) {\n    continue;\n  }\n\n  // 2. NÚMERO DOCUMENTO RPS / NOTA MA2\n  const matchNfMa2 = texto.match(\n    /N[uú]mero\\s+da\\s+Nota[\\s\\S]*?(\\d{5,})\\s+\\d{2}\\/\\d{2}\\/\\d{4}/i\n  );\n\n  if (!matchNfMa2) {\n    throw new Error(\n      `Não foi possível encontrar o Número Documento RPS / Nota MA2 no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const nfMa2 = matchNfMa2[1];\n\n  // 3. DATA DE EMISSÃO\n  const matchDataEmissao = texto.match(\n    /\\d{5,}\\s+(\\d{2}\\/\\d{2}\\/\\d{4})\\s+\\d{2}:\\d{2}:\\d{2}/\n  );\n\n  if (!matchDataEmissao) {\n    throw new Error(\n      `Não foi possível encontrar a Data de Emissão no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const dataEmissao = matchDataEmissao[1];\n\n  // 4. VALOR TOTAL DO FRETE / SERVIÇO\n  const matchValorFrete = texto.match(\n    /VALOR\\s+TOTAL\\s+DO\\s+SERVI[CÇ]O\\s*=\\s*R\\$\\s*([\\d.]+,\\d{2})/i\n  );\n\n  if (!matchValorFrete) {\n    throw new Error(\n      `Não foi possível encontrar o Valor Total do Serviço no PDF ${item.json.arquivo || ''}.`\n    );\n  }\n\n  const valorTotalFrete = matchValorFrete[1].replace(/\\./g, '');\n\n  // 5. NOME DA TARIFA\n  let matchNomeTarifa = texto.match(\n    /\\bEVENTO\\s+(\\S+)/i\n  );\n\n  if (!matchNomeTarifa) {\n    matchNomeTarifa = texto.match(\n      /\\bCARRETA\\s+(FRETE|REENTREGA|RETORNO|DESCARGA)\\b/i\n    );\n  }\n\n  const nomeTarifa = matchNomeTarifa\n    ? matchNomeTarifa[1].toUpperCase()\n    : null;\n\n  resultados.push({\n    json: {\n      arquivo: item.json.arquivo,\n      caminho: item.json.caminho,\n      \"NF Remessa PepsiCo\": nfPepsico,\n      \"Número Documento RPS\": nfMa2,\n      \"Data Emissão\": dataEmissao,\n      \"Valor Total Frete\": valorTotalFrete,\n      \"Nome Tarifa\": nomeTarifa,\n      status: 'dados extraídos'\n    }\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -786,7 +787,7 @@
     },
     {
       "parameters": {
-        "content": "## ZIMBRA LOGIN\n\nEste node usa um HTTP Request para enviar uma requisição ao servidor do Zimbra.\n\nURL:\nhttps://webmail.jetmailx.com.br/service/soap\n\nHTTPS:\nÉ HTTP protegido por TLS. Criptografa a comunicação entre o n8n e o servidor, protegendo os dados durante o transporte.\n\nPOST:\nMétodo HTTP utilizado para enviar dados ao servidor.\n\nBody:\nContém uma mensagem SOAP estruturada em XML. O `AuthRequest` informa ao Zimbra a conta e a senha para autenticação.\n\nContent-Type:\n`application/xml` informa ao servidor que o conteúdo enviado no Body está no formato XML.\n\nSOAP:\nProtocolo/formato de comunicação entre sistemas que utiliza XML para estruturar mensagens.\n\nAuthRequest:\nSolicita ao Zimbra a autenticação da conta.\n\nSe a autenticação for aceita, o Zimbra retorna uma resposta contendo um token de autenticação, que será utilizado pelos próximos requests.",
+        "content": "## ZIMBRA LOGIN\n\nEste node usa um HTTP Request para enviar uma requisição ao servidor do Zimbra.\n\nURL:\nhttps://seu-webmail.exemplo.com.br/service/soap\n\nHTTPS:\nÉ HTTP protegido por TLS. Criptografa a comunicação entre o n8n e o servidor, protegendo os dados durante o transporte.\n\nPOST:\nMétodo HTTP utilizado para enviar dados ao servidor.\n\nBody:\nContém uma mensagem SOAP estruturada em XML. O `AuthRequest` informa ao Zimbra a conta e a senha para autenticação.\n\nContent-Type:\n`application/xml` informa ao servidor que o conteúdo enviado no Body está no formato XML.\n\nSOAP:\nProtocolo/formato de comunicação entre sistemas que utiliza XML para estruturar mensagens.\n\nAuthRequest:\nSolicita ao Zimbra a autenticação da conta.\n\nSe a autenticação for aceita, o Zimbra retorna uma resposta contendo um token de autenticação, que será utilizado pelos próximos requests.",
         "height": 896,
         "color": 6
       },
@@ -1071,6 +1072,50 @@
       ],
       "id": "cb94f2c4-aadc-4090-86ec-0d5b440853b0",
       "name": "Merge"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "114711ca-a32a-4d74-9b54-577a7166090c",
+              "leftValue": "={{ $json.exitCode }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -992,
+        32
+      ],
+      "id": "a48fc5cf-f128-4fb4-8a0e-f99f8169e20d",
+      "name": "If1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -928,
+        336
+      ],
+      "id": "e05ca895-f59d-41cd-b8f5-c5c437470ab9",
+      "name": "No Operation, do nothing"
     }
   ],
   "pinData": {},
@@ -1090,7 +1135,7 @@
       "main": [
         [
           {
-            "node": "ESCOLHER PDFS",
+            "node": "If1",
             "type": "main",
             "index": 0
           }
@@ -1417,17 +1462,35 @@
           }
         ]
       ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "ESCOLHER PDFS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "4eafb836-0e0e-4982-ab85-deababf7c0ea",
+  "versionId": "851e5c9d-de75-406d-b881-5349d464180d",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "430c8a584af68a5fa0d5cd8f68febaef16d1a9ef653c77beb0202656504c0ea1"
+    "instanceId": "INSTANCE_ID"
   },
   "nodeGroups": [],
   "id": "BHgwPSR57jO1wyEo",

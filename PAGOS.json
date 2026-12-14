@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "command": "powershell -NoProfile -Command \"$bytes=[IO.File]::ReadAllBytes('\\ENDERECO-AQUI\\relatorio-pagos\\reporte-pagos.xls'); [Convert]::ToBase64String($bytes)\""
+        "command": "powershell -NoProfile -Command \"$bytes=[IO.File]::ReadAllBytes('C:\\caminho\\projeto\\RELATORIOS\\relatorio-pagos\\reporte-pagos.xls'); [Convert]::ToBase64String($bytes)\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -67,7 +67,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().filter(item => {\n  const referencia = String(item.json[\"Referência\"] ?? \"\").trim(); \n  //pega somente o campo referencia do JSON\n \n  return referencia.startsWith(\"2\"); // Só NF\n});"
+        "jsCode": "return $input.all().filter(item => {\n  const referencia = String(item.json[\"Referencia\"] || item.json[\"Referência\"] || \"\").trim(); \n  \n  \n  // O regex procura por um traço, espaços opcionais, zeros opcionais e o número 1 no final.\n  // Isso identifica perfeitamente CT-es como \"31955-001\" ou \"32014-1\".\n  const ehCTe = /-\\s*0*1$/.test(referencia);\n  \n  // Se for CT-e (true), o sinal \"!\" inverte para false e descarta o item.\n  // Se for NF (false), o sinal \"!\" inverte para true e mantém o item.\n  return !ehCTe;\n});"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -80,7 +80,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().map(item => {\n  const referencia = String(item.json[\"Referência\"] ?? \"\").trim();\n\n  const nf = referencia   // Separa o numero da nf, tirando 0\n    .split(\"-\")[0]\n    .replace(/^0+/, \"\");\n\n  return {\n    json: {\n      ...item.json,\n      NF: nf   // retorna o numero formatado \n    }\n  };\n});"
+        "jsCode": "return $input.all().map(item => {\n  const referencia = String(item.json[\"Referencia\"] || item.json[\"Referência\"] || \"\").trim();\n  \n  let nf = \"\";\n  if (referencia) {\n    // Se tiver traço, pega a primeira parte. Se não tiver, pega tudo.\n    const base = referencia.includes(\"-\") ? referencia.split(\"-\")[0] : referencia;\n    nf = base.replace(/^0+/, \"\");\n  }\n\n  return {\n    json: {\n      ...item.json,\n      NF: nf\n    }\n  };\n});\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -93,7 +93,7 @@
     },
     {
       "parameters": {
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/ID-PLANILHA-AQUI?includeGridData=false",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/SEU_ID_PLANILHA?includeGridData=false",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleApi",
         "options": {}
@@ -107,9 +107,9 @@
       "id": "36d25773-d75d-411b-9a07-fcbd4f935f97",
       "name": "HTTP Request",
       "executeOnce": true,
-      "ID-GOOGLE-AQUI": {
+      "credentials": {
         "googleApi": {
-          "id": "5EX7GUYll58mHK8C",
+          "id": "CREDENTIAL_ID",
           "name": "Google Service Account account 2"
         }
       }
@@ -143,7 +143,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/ID-PLANILHA-AQUI/values:batchGetByDataFilter",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/SEU_ID_PLANILHA/values:batchGetByDataFilter",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleApi",
         "sendBody": true,
@@ -161,16 +161,16 @@
       "id": "c897e060-7cbd-4dec-abec-9487051cc576",
       "name": "HTTP Request1",
       "executeOnce": true,
-      "ID-GOOGLE-AQUI": {
+      "credentials": {
         "googleApi": {
-          "id": "5EX7GUYll58mHK8C",
+          "id": "CREDENTIAL_ID",
           "name": "Google Service Account account 2"
         }
       }
     },
     {
       "parameters": {
-        "jsCode": "// Pega a resposta com as colunas J que acabaram de chegar\nconst googleResponse = $input.first().json;\n\n// AQUI: Coloque o nome exato do seu nó Code que gerou a listaAbas.\n// Pela sua imagem anterior, deve ser 'Code in JavaScript1'. Se for outro, mude abaixo.\nconst dadosPreparados = $('Code in JavaScript1').first().json; \nconst notasParaProcurar = dadosPreparados.notas;\nconst listaAbas = dadosPreparados.listaAbas;\n\nconst notasEncontradas = [];\nconst formatRequests = [];\n\n// Vamos caçar cada uma das notas\nfor (const nota of notasParaProcurar) {\n  for (const abaData of googleResponse.valueRanges) {\n    if (!abaData.valueRange || !abaData.valueRange.values) continue;\n\n    const colValues = abaData.valueRange.values;\n    // Tira as aspas simples do nome da aba (ex: \"'KIKO - 24TL'\" vira \"KIKO - 24TL\")\n    const nomeAbaBruto = abaData.valueRange.range.split('!')[0].replace(/'/g, '');\n\n    // Procura em qual linha está\n    const rowIndex = colValues.findIndex(row => {\n      if (row && row.length > 0) {\n        // Limpa o valor da célula da mesma forma que fizemos com a nota\n        // Pega o valor, separa no \"-\" e tira os zeros iniciais\n        const valorCelula = String(row[0]).split('-')[0].replace(/^0+/, '').trim();\n        return valorCelula === String(nota).trim();\n      }\n      return false;\n    });\n\n    if (rowIndex !== -1) {\n      // Achou a nota! Vamos pegar o ID da aba\n      const sheetIdObj = listaAbas.find(a => a.nome === nomeAbaBruto);\n      \n      if (sheetIdObj) {\n        notasEncontradas.push({\n          nota: nota,\n          aba: nomeAbaBruto,\n          linhaExcel: rowIndex + 1\n        });\n\n        // Cria a ordem para o Google pintar a célula de Ciano\n        // Ciano = Red: 0, Green: 1, Blue: 1\n        // Coluna J no Google equivale ao índice Numérico 9\n        formatRequests.push({\n          repeatCell: {\n            range: {\n              sheetId: sheetIdObj.id,\n              startRowIndex: rowIndex,      // Index 0 = Linha 1\n              endRowIndex: rowIndex + 1,    // Pinta só essa linha\n              startColumnIndex: 9,          // Começa na Coluna J\n              endColumnIndex: 10            // Termina na Coluna J\n            },\n            cell: {\n              userEnteredFormat: {\n                backgroundColor: { red: 0.0, green: 1.0, blue: 1.0 }\n              }\n            },\n            fields: \"userEnteredFormat.backgroundColor\"\n          }\n        });\n      }\n      break; // Já achamos a nota, pode parar de procurar ela nas outras abas\n    }\n  }\n}\n\nreturn {\n  json: {\n    resumo: `De ${notasParaProcurar.length} notas buscadas, encontramos ${formatRequests.length} na planilha da MA2!`,\n    notasEncontradas: notasEncontradas,\n    bodyPintar: {\n      requests: formatRequests\n    }\n  }\n};"
+        "jsCode": "// Pega a resposta com as colunas J que acabaram de chegar\nconst googleResponse = $input.first().json;\n\n// AQUI: Coloque o nome exato do seu nó Code que gerou a listaAbas.\nconst dadosPreparados = $('Code in JavaScript1').first().json; \nconst notasParaProcurar = dadosPreparados.notas;\nconst listaAbas = dadosPreparados.listaAbas;\n\nconst notasEncontradas = [];\nconst formatRequests = [];\n\n// Vamos caçar cada uma das notas\nfor (const nota of notasParaProcurar) {\n  const notaFormatada = String(nota).trim(); // A nota que veio da PepsiCo (ex: 20005)\n\n  for (const abaData of googleResponse.valueRanges) {\n    if (!abaData.valueRange || !abaData.valueRange.values) continue;\n\n    const colValues = abaData.valueRange.values;\n    // Tira as aspas simples do nome da aba\n    const nomeAbaBruto = abaData.valueRange.range.split('!')[0].replace(/'/g, '');\n\n    // Procura em qual linha está\n    const rowIndex = colValues.findIndex(row => {\n      if (row && row.length > 0) {\n        const valorOriginalCelula = String(row[0]).trim();\n        \n        // Verifica se a celula tem o formato Duplo (ex: 20001 - 05)\n        const match = valorOriginalCelula.match(/^0*(\\d+)\\s*-\\s*0*(\\d+)$/);\n        \n        let notasDaCelula = [];\n        \n        if (match) {\n          const base = match[1];\n          const sufixo = match[2];\n          \n          let nf2 = sufixo;\n          if (sufixo.length < base.length) {\n            nf2 = base.substring(0, base.length - sufixo.length) + sufixo;\n          }\n          // A célula contém tanto a 20001 quanto a 20005\n          notasDaCelula = [base, nf2]; \n        } else {\n          // Formato normal (NF simples ou CT-e), pega só o que vem antes do traço\n          notasDaCelula = [valorOriginalCelula.replace(/^0+/, '').split('-')[0].trim()];\n        }\n\n        // Se a nota da PepsiCo for igual a qualquer uma das notas dentro da célula, achou!\n        return notasDaCelula.includes(notaFormatada);\n      }\n      return false;\n    });\n\n    if (rowIndex !== -1) {\n      // Achou a nota! Vamos pegar o ID da aba\n      const sheetIdObj = listaAbas.find(a => a.nome === nomeAbaBruto);\n      \n      if (sheetIdObj) {\n        notasEncontradas.push({\n          nota: notaFormatada,\n          aba: nomeAbaBruto,\n          linhaExcel: rowIndex + 1\n        });\n\n        // Cria a ordem para o Google pintar a célula de Ciano\n        // Ciano = Red: 0, Green: 1, Blue: 1\n        // Coluna J no Google equivale ao índice Numérico 9\n        formatRequests.push({\n          repeatCell: {\n            range: {\n              sheetId: sheetIdObj.id,\n              startRowIndex: rowIndex,      // Index 0 = Linha 1\n              endRowIndex: rowIndex + 1,    // Pinta só essa linha\n              startColumnIndex: 9,          // Começa na Coluna J\n              endColumnIndex: 10            // Termina na Coluna J\n            },\n            cell: {\n              userEnteredFormat: {\n                backgroundColor: { red: 0.0, green: 1.0, blue: 1.0 }\n              }\n            },\n            fields: \"userEnteredFormat.backgroundColor\"\n          }\n        });\n      }\n      break; // Já achamos a nota, pode parar de procurar ela nas outras abas\n    }\n  }\n}\n\nreturn {\n  json: {\n    resumo: `De ${notasParaProcurar.length} notas buscadas, encontramos ${notasEncontradas.length} na planilha da MA2!`,\n    notasEncontradas: notasEncontradas,\n    bodyPintar: {\n      requests: formatRequests\n    }\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -184,7 +184,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/ID-PLANILHA-AQUI:batchUpdate",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/SEU_ID_PLANILHA:batchUpdate",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleApi",
         "sendBody": true,
@@ -201,9 +201,9 @@
       ],
       "id": "d8173b2a-bcb2-4656-ab7f-c59ec20fb2cf",
       "name": "HTTP Request2",
-      "ID-GOOGLE-AQUI": {
+      "credentials": {
         "googleApi": {
-          "id": "5EX7GUYll58mHK8C",
+          "id": "CREDENTIAL_ID",
           "name": "Google Service Account account 2"
         }
       }
@@ -223,12 +223,14 @@
     },
     {
       "parameters": {
-        "options": {}
+        "options": {
+          "delimiter": ";"
+        }
       },
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        2640,
+        2848,
         352
       ],
       "id": "88d50a64-daf8-40ab-a1cd-e72a0c36cc66",
@@ -241,7 +243,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2864,
+        3072,
         352
       ],
       "id": "abd48de7-cd1a-4de9-ba8e-77cabf641a6f",
@@ -249,16 +251,42 @@
     },
     {
       "parameters": {
-        "command": "=powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.arquivoBase64 }}'); [IO.File]::WriteAllBytes('\\ENDERECO-AQUI\\relatorio-pagos\\Notas_Faltantes_MA2.csv', $bytes)\""
+        "command": "=powershell -NoProfile -Command \"$bytes=[Convert]::FromBase64String('{{ $json.arquivoBase64 }}'); [IO.File]::WriteAllBytes('\"C:\\caminho\\projeto\\RELATORIOS\\relatorio-pagos\\Notas_Faltantes_MA2.csv\"', $bytes)\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        3104,
+        3264,
         352
       ],
       "id": "f3ad1951-d4c1-4893-b09a-8bca696f82c6",
       "name": "Execute Command"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  return {\n    json: {\n      // 1. Mantendo e tratando um campo existente do n8n\n      \"NF\": item.json[\"NF\"],\n      \n      // 2. Outro campo de exemplo (ex: a NF que limpamos no nó anterior)\n      \"Valor\": String(item.json[\"Importe\"] || item.json[\"Quantidade\"]).replace(\".\", \",\")\n\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2672,
+        352
+      ],
+      "id": "a811fe5a-3e24-4a8f-b6df-0de44818ee14",
+      "name": "Code in JavaScript5"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Obtém a lista completa de itens do node anterior\nconst items = $input.all();\n\n// Utiliza o reduce para somar os valores do campo 'Importe'\nconst totalImporte = items.reduce((soma, item) => {\n  return soma + (item.json.Importe || 0);\n}, 0);\n\n// Formata o número para o padrão de moeda brasileiro (R$ 1.234,56)\nconst totalFormatado = new Intl.NumberFormat('pt-BR', {\n  style: 'currency',\n  currency: 'BRL'\n}).format(totalImporte);\n\n// Retorna o resultado formatado como um objeto JSON para o n8n\nreturn {\n  json: {\n    totalImporte: totalFormatado\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        176
+      ],
+      "id": "cea313a6-42ba-4424-b8fb-2e695ec05ff1",
+      "name": "Code in JavaScript7"
     }
   ],
   "pinData": {},
@@ -393,7 +421,12 @@
       "main": [
         [
           {
-            "node": "Convert to File",
+            "node": "Code in JavaScript5",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript7",
             "type": "main",
             "index": 0
           }
@@ -421,6 +454,22 @@
           }
         ]
       ]
+    },
+    "Code in JavaScript5": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request2": {
+      "main": [
+        []
+      ]
     }
   },
   "active": false,
@@ -428,10 +477,10 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "9b12bf84-ef84-40ad-8ca7-f1572d4ee011",
+  "versionId": "444bafe3-73fa-4bfe-8a57-90805a2baacf",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "430c8a584af68a5fa0d5cd8f68febaef16d1a9ef653c77beb0202656504c0ea1"
+    "instanceId": "INSTANCE_ID"
   },
   "nodeGroups": [],
   "id": "GfaoRCP6V4eNYvPP",

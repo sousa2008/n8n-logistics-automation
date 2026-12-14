@@ -14,7 +14,7 @@
     },
     {
       "parameters": {
-        "command": "powershell -NoProfile -Command \"[Convert]::ToBase64String([IO.File]::ReadAllBytes('\\ENDERECO-AQUI\\relatorios\\PainelMonitoramento_2026_10_09_08h40m.xlsx'))\" "
+        "command": "powershell -NoProfile -Command \"[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\\caminho\\relatorios\\PainelMonitoramento_2026_10_09_08h40m.xlsx'))\" "
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -27,7 +27,7 @@
     },
     {
       "parameters": {
-        "command": "powershell -NoProfile -Command \"[Convert]::ToBase64String([IO.File]::ReadAllBytes('\\ENDERECO-AQUI\\relatorios\\Cadastro Documento Transporte (1).xlsx'))\""
+        "command": "powershell -NoProfile -Command \"[Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\\caminho\\relatorios\\Cadastro Documento Transporte (1).xlsx'))\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -271,7 +271,7 @@
     },
     {
       "parameters": {
-        "command": "powershell -NoProfile -Command \"$ErrorActionPreference='Stop'; $excel=$null; $wb=$null; try { $excel=New-Object -ComObject Excel.Application; $excel.Visible=$false; $excel.DisplayAlerts=$false; $wb=$excel.Workbooks.Open('\\ENDERECO-AQUI\\relatorios\\COLETAS- 2026.xlsx',0,$true); $result=[System.Collections.Generic.List[object]]::new(); for($i=1;$i -le $wb.Worksheets.Count;$i++){ $ws=$wb.Worksheets.Item($i); $last=$ws.UsedRange.Row+$ws.UsedRange.Rows.Count-1; for($r=1;$r -le $last;$r++){ $dt=[string]$ws.Cells.Item($r,6).Text; $dtValor=[string]$ws.Cells.Item($r,6).Value2; $cliente=[string]$ws.Cells.Item($r,9).Text; $nota=[string]$ws.Cells.Item($r,23).Text; if(-not [string]::IsNullOrWhiteSpace($dt) -or -not [string]::IsNullOrWhiteSpace($cliente) -or -not [string]::IsNullOrWhiteSpace($nota)){ $result.Add([PSCustomObject]@{Aba=$ws.Name; Linha=$r; DT=$dt.Trim(); DTValor=$dtValor.Trim(); Cliente=$cliente.Trim(); Nota=$nota.Trim()}) } }; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ws) }; ConvertTo-Json -InputObject @($result) -Compress -Depth 3 } finally { if($wb){$wb.Close($false); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb)}; if($excel){$excel.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel)}; [GC]::Collect(); [GC]::WaitForPendingFinalizers() }\"\n"
+        "command": "powershell -NoProfile -Command \"$ErrorActionPreference='Stop'; $excel=$null; $wb=$null; try { $excel=New-Object -ComObject Excel.Application; $excel.Visible=$false; $excel.DisplayAlerts=$false; $wb=$excel.Workbooks.Open('C:\\caminho\\relatorios\\COLETAS- 2026.xlsx',0,$true); $result=[System.Collections.Generic.List[object]]::new(); for($i=1;$i -le $wb.Worksheets.Count;$i++){ $ws=$wb.Worksheets.Item($i); $last=$ws.UsedRange.Row+$ws.UsedRange.Rows.Count-1; for($r=1;$r -le $last;$r++){ $dt=[string]$ws.Cells.Item($r,6).Text; $dtValor=[string]$ws.Cells.Item($r,6).Value2; $cliente=[string]$ws.Cells.Item($r,9).Text; $nota=[string]$ws.Cells.Item($r,23).Text; if(-not [string]::IsNullOrWhiteSpace($dt) -or -not [string]::IsNullOrWhiteSpace($cliente) -or -not [string]::IsNullOrWhiteSpace($nota)){ $result.Add([PSCustomObject]@{Aba=$ws.Name; Linha=$r; DT=$dt.Trim(); DTValor=$dtValor.Trim(); Cliente=$cliente.Trim(); Nota=$nota.Trim()}) } }; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($ws) }; ConvertTo-Json -InputObject @($result) -Compress -Depth 3 } finally { if($wb){$wb.Close($false); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb)}; if($excel){$excel.Quit(); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel)}; [GC]::Collect(); [GC]::WaitForPendingFinalizers() }\"\n"
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -686,7 +686,7 @@
   },
   "versionId": "d8adbc65-d428-4fe5-a487-1ccceee04c39",
   "meta": {
-    "instanceId": "430c8a584af68a5fa0d5cd8f68febaef16d1a9ef653c77beb0202656504c0ea1"
+    "instanceId": "INSTANCE_ID"
   },
   "nodeGroups": [],
   "id": "PzPr7NBiQyHFv45I",

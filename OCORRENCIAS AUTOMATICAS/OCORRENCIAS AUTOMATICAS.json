@@ -1,0 +1,422 @@
+{
+  "name": "OCORRENCIAS AUTOMATICAS (CONCLUIDO)",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const raw = ($input.first().json.stdout || '').trim();\nconst todosArquivos = raw ? raw.split('|').map(s => s.trim()).filter(Boolean) : [];\n\nconst pastaBase = 'L:';\n\n// 1. Seleciona NFS-e (ex: 26303.pdf) e DACTEs (ex: 33095-DACTe.pdf) sem zero à esquerda\nconst notasPdf = todosArquivos.filter(nome => /^[1-9]\\d{4,5}(?:-DACTe)?\\.pdf$/i.test(nome));\n\n// 2. Descarta imediatamente os que já possuem comprovante salvo na pasta\nconst notasPendentes = notasPdf.filter(notaArquivo => {\n  const numNota = notaArquivo.replace(/(?:-DACTe)?\\.pdf$/i, '');\n  const regexComprovante = new RegExp(`^(?:\\\\d+\\\\s+${numNota}|${numNota}\\\\s*-\\\\s*oc)\\\\.pdf$`, 'i');\n  return !todosArquivos.some(arq => arq !== notaArquivo && regexComprovante.test(arq));\n});\n\nif (notasPendentes.length === 0) {\n  return [];\n}\n\nreturn notasPendentes.map(arquivo => ({\n  json: {\n    arquivo,\n    caminhoCompleto: `${pastaBase}\\\\${arquivo}`\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ],
+      "id": "4744764f-6cd2-49e6-a472-ea418ed1f8c4",
+      "name": "Filtrar Notas da Fila"
+    },
+    {
+      "parameters": {
+        "command": "powershell -NoProfile -Command \"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; @(Get-ChildItem -Path 'L:\\' -Filter '*.pdf' | Where-Object { $_.LastWriteTime -ge (Get-Date).AddDays(-30) -and $_.Name -match '^([1-9]\\d{4,5}(?:-DACTe)?|\\d+\\s+\\d+|\\d+\\s*-\\s*oc|\\d{7,8})\\.pdf$' } | Select-Object -ExpandProperty Name) -join '|'\"\n"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f7e40842-a722-45e2-8d2d-42cdc363adbe",
+      "name": "Listar Arquivos da Pasta"
+    },
+    {
+      "parameters": {
+        "executeOnce": false,
+        "command": "=powershell -NoProfile -Command \"[Convert]::ToBase64String([IO.File]::ReadAllBytes('{{ $json.caminhoCompleto }}'))\"\n"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        688,
+        16
+      ],
+      "id": "0824b95b-ecd1-4322-be74-18efdbdfd8a1",
+      "name": "Ler PDF em Base64"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst metadados = $('Filtrar Notas da Fila').all();\nconst saida = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const base64Limpo = (items[i].json.stdout || '').replace(/\\s/g, '');\n  const meta = metadados[i]?.json || {};\n\n  if (!base64Limpo) continue;\n\n  saida.push({\n    json: {\n      arquivo: meta.arquivo,\n      caminhoCompleto: meta.caminhoCompleto\n    },\n    binary: {\n      data: {\n        data: base64Limpo,\n        mimeType: 'application/pdf',\n        fileName: meta.arquivo || `nota_${i}.pdf`\n      }\n    }\n  });\n}\n\nreturn saida;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        -176
+      ],
+      "id": "665c2038-3af4-4891-8ab3-f88fb3b71de5",
+      "name": "Converter Base64 para Binário"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        -176
+      ],
+      "id": "de31c284-69c2-4595-b021-e9ccb229a153",
+      "name": "Extrair Texto do PDF"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst metadados = $('Converter Base64 para Binário').all();\n\nconst rawLista = ($('Listar Arquivos da Pasta').first().json.stdout || '').trim();\nconst arquivosExistentes = rawLista\n  ? rawLista.split('|').map(s => s.trim().toLowerCase()).filter(Boolean)\n  : [];\nconst setArquivos = new Set(arquivosExistentes);\n\nconst resultados = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const texto = items[i].json.text || '';\n  const meta = metadados[i]?.json || {};\n\n  if (!texto) continue;\n\n  // 1. Varre TODAS as ocorrências de \"EVENTO <TIPO>\" para pular o \"EVENTO FRETE\" solto do cabeçalho da NFS-e\n  const todosEventos = Array.from(\n    texto.matchAll(/EVENTO\\s+([A-ZÇÃÕÉÊÍÓÚ]+)/gi),\n    m => m[1].trim().toUpperCase()\n  );\n\n  // Pega o primeiro evento que NÃO seja frete comum (ex: DESCARGA, REENTREGA, DEVOLUÇÃO, RETORNO, ESTADIA)\n  const eventoExtra = todosEventos.find(ev => ev !== 'FRETE');\n\n  // 2. Extrai o número da OC (cobre \"OC-1604390\", \"OC: 1604390\", \"OC 1604390\")\n  const matchOC = texto.match(/\\bOC\\s*(?:N[º°.]?\\s*)?[-:./]?\\s*(\\d{5,8})\\b/i);\n  const numeroOC = matchOC ? matchOC[1] : null;\n\n  // Se só existe \"EVENTO FRETE\" e não há OC de extra-frete, descarta (comprovante é canhoto físico)\n  if (!eventoExtra) {\n    continue;\n  }\n\n  // 3. Extrai DT (7 a 8 dígitos, cobrindo \"DT-14404032\" e \"DT: 14403748\")\n  const matchDTCompleto = texto.match(/\\bDT\\s*[-:./]?\\s*(?:DT\\s*[-:./]?\\s*)?(\\d{7,8})\\b/i);\n  const matchDTCurto = texto.match(/\\bDT\\s*[-:./]?\\s*(\\d+)\\b/i);\n  const numeroDT = matchDTCompleto ? matchDTCompleto[1] : (matchDTCurto ? matchDTCurto[1] : null);\n\n\n  const arquivoNome = meta.arquivo || '';\n  const numNota = arquivoNome.replace(/(?:-DACTe)?\\.pdf$/i, '');\n  const isDescarga = eventoExtra === 'DESCARGA';\n\n  // 4. Verifica se o comprovante já está salvo na pasta L:\\\n  const jaTemComprovante = Boolean(\n    numeroOC && (\n      setArquivos.has(`${numeroOC}.pdf`) ||\n      setArquivos.has(`${numeroOC} ${numNota}.pdf`) ||\n      setArquivos.has(`${numNota} - oc.pdf`)\n    )\n  );\n\n  resultados.push({\n    json: {\n      notaPdf: arquivoNome,\n      tipoDocumento: /-dacte\\.pdf$/i.test(arquivoNome) ? 'DACTE' : 'NFSE',\n      numNota,\n      tipoEvento: eventoExtra,\n      numeroOC,\n      numeroDT,\n      validarAutorizacao: isDescarga, // true apenas para DESCARGA; false para REENTREGA/DEVOLUÇÃO/RETORNO\n      jaTemComprovante\n    }\n  });\n}\n\nreturn resultados;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        -176
+      ],
+      "id": "d9602f2f-e63b-4dd6-879c-21c49bb15dd0",
+      "name": "Extrair Evento, OC e DT"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d18bce15-2de2-4c2e-9c8c-b966c138f255",
+              "leftValue": "={{ $json.jaTemComprovante }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "75327283-69d0-494b-88b9-fc2f1f69e2f0",
+              "leftValue": "={{ $json.numeroOC }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1632,
+        -176
+      ],
+      "id": "6183583e-571f-484c-be78-1697c18d3d90",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "batchSize": 20,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        400,
+        0
+      ],
+      "id": "a95dea0c-130f-4db5-9acc-7017907d3ce3",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "command": "=node C:\\caminho\\b2c-bot\\b2c_comprovantes.js {{ JSON.stringify($input.all().map(i => i.json)).base64Encode() }}\n"
+      },
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        -272
+      ],
+      "id": "082465d6-9568-453a-b0ab-6929e36a0edc",
+      "name": "Consultar B2C e Salvar PDFs"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawStdout = $input.first().json.stdout || '[]';\nlet itens = [];\n\ntry {\n  itens = JSON.parse(rawStdout);\n} catch (e) {\n  return [{ json: { mensagem: 'Erro ao ler retorno do robô B2C: ' + e.message, notasLiberadas: [] } }];\n}\n\nconst salvos = itens.filter(i => i.statusB2C === 'salvo');\nconst aguardando = itens.filter(i => i.statusB2C === 'aguardando_autorizacao');\nconst jaExistiam = itens.filter(i => i.statusB2C === 'ja_existia');\nconst erros = itens.filter(i => !['salvo', 'aguardando_autorizacao', 'ja_existia'].includes(i.statusB2C));\n\n// Notas que têm comprovante garantido na L:\\ (baixado agora ou já existente)\nconst notasLiberadas = [...salvos, ...jaExistiam]\n  .map(i => String(i.numNota || '').trim())\n  .filter(Boolean);\n\nconst linhas = [\n  `✅ Salvos agora na L:\\\\: ${salvos.length}`,\n  `⏳ Aguardando recibo no B2C: ${aguardando.length}`,\n  `📁 Já existiam na L:\\\\: ${jaExistiam.length}`\n];\n\nif (salvos.length > 0) {\n  linhas.push('\\nNovos arquivos:\\n- ' + salvos.map(i => i.arquivoSalvo).join('\\n- '));\n}\n\nif (aguardando.length > 0) {\n  linhas.push('\\nPendentes (Aguard. Recibo):\\n- ' + aguardando.map(i => `NF ${i.numNota} (OC ${i.numeroOC})`).join('\\n- '));\n}\n\nif (erros.length > 0) {\n  linhas.push(`\\n⚠️ Erros/Não encontrados: ${erros.length}`);\n}\n\nreturn [\n  {\n    json: {\n      mensagem: linhas.join('\\n'),\n      notasLiberadas\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -272
+      ],
+      "id": "481ad363-6acb-4d98-8a88-46d9e7fcd3a9",
+      "name": "Resultado B2C"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "baixar-comprovantes-b2c",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -224,
+        0
+      ],
+      "id": "256044d6-9559-4e75-af76-484e6f39009f",
+      "name": "Webhook",
+      "webhookId": "WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"mensagem\": {{ JSON.stringify($json.mensagem) }},\n  \"notasLiberadas\": {{ JSON.stringify($json.notasLiberadas) }}\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2240,
+        -272
+      ],
+      "id": "f147f736-3673-43fa-9245-1239978a2576",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "content": "## Listar arquivos\n\nLista todos os PDFS, com regex permitindo somente DACTES e NFS num prazo de 30 dias",
+        "height": 208,
+        "width": 150
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -240
+      ],
+      "id": "4382f930-19b6-4152-b7f7-8883179bbdb3",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Filtrar Notas \nDescarta automaticamente as notas que já tem comprovantes",
+        "height": 192,
+        "width": 150
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        176,
+        -224
+      ],
+      "id": "f8362fb3-ea6a-46fb-9b5e-ed4c4df01985",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "## BASE 64\nTransforma o pdf em bytes para leitura em binario",
+        "width": 150
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        688,
+        -416
+      ],
+      "id": "2fd70968-d511-42c4-9673-dcdc328d9737",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "## Extrair OC\nAqui mora a regra do negócio\n\nele usa regex procurando a OC, DT e o EVENTO\n - Se for frete, já descarta\n- Se for descarga, recebe a validação de autorização que sera usada mais para frente ",
+        "height": 208
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        -448
+      ],
+      "id": "0d7adc03-a4e9-47dc-930a-26d594cfd66b",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "##  Consultar B2C\nPassa os pdfs como base64 para o script em node.js \nnode.js assume e roda o site do B2C\n",
+        "height": 192,
+        "width": 150
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1824,
+        -528
+      ],
+      "id": "82a40a20-e002-4f35-be16-142c114b0929",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Listar Arquivos da Pasta": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Notas da Fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Notas da Fila": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler PDF em Base64": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Converter Base64 para Binário": {
+      "main": [
+        [
+          {
+            "node": "Extrair Texto do PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Texto do PDF": {
+      "main": [
+        [
+          {
+            "node": "Extrair Evento, OC e DT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Evento, OC e DT": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Converter Base64 para Binário",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ler PDF em Base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Consultar B2C e Salvar PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar B2C e Salvar PDFs": {
+      "main": [
+        [
+          {
+            "node": "Resultado B2C",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Listar Arquivos da Pasta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Filtrar Notas da Fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado B2C": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b354f96f-bb26-4181-913d-3bc6c678651e",
+  "meta": {
+    "instanceId": "INSTANCE_ID"
+  },
+  "nodeGroups": [],
+  "id": "whRAyLGoZD3GFieZ",
+  "tags": []
+}

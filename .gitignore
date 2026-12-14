@@ -1,0 +1,19 @@
+# Dependências Node.js (b2c-bot)
+node_modules/
+
+# Logs e variáveis de ambiente locais
+*.log
+.env
+.env.*
+
+# Arquivos de saída/testes operacionais (evita subir dados reais por acidente)
+*.csv
+*.xlsx
+*.xls
+*.pdf
+*.txt
+
+# Arquivos ocultos do Windows / OneDrive
+desktop.ini
+Thumbs.db
+.DS_Store
