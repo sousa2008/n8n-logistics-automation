@@ -3,12 +3,12 @@
   "nodes": [
     {
       "parameters": {
-        "jsCode": "const raw = ($input.first().json.stdout || '').trim();\nconst todosArquivos = raw ? raw.split('|').map(s => s.trim()).filter(Boolean) : [];\n\nconst pastaBase = 'L:';\n\n// 1. Seleciona NFS-e (ex: 26303.pdf) e DACTEs (ex: 33095-DACTe.pdf) sem zero à esquerda\nconst notasPdf = todosArquivos.filter(nome => /^[1-9]\\d{4,5}(?:-DACTe)?\\.pdf$/i.test(nome));\n\n// 2. Descarta imediatamente os que já possuem comprovante salvo na pasta\nconst notasPendentes = notasPdf.filter(notaArquivo => {\n  const numNota = notaArquivo.replace(/(?:-DACTe)?\\.pdf$/i, '');\n  const regexComprovante = new RegExp(`^(?:\\\\d+\\\\s+${numNota}|${numNota}\\\\s*-\\\\s*oc)\\\\.pdf$`, 'i');\n  return !todosArquivos.some(arq => arq !== notaArquivo && regexComprovante.test(arq));\n});\n\nif (notasPendentes.length === 0) {\n  return [];\n}\n\nreturn notasPendentes.map(arquivo => ({\n  json: {\n    arquivo,\n    caminhoCompleto: `${pastaBase}\\\\${arquivo}`\n  }\n}));\n"
+        "jsCode": "const raw = ($input.first().json.stdout || '').trim();\nconst todosArquivos = raw ? raw.split('|').map(s => s.trim()).filter(Boolean) : [];\nconst pastaBase = 'L:';\n\nconst listaPermitidas = $('Filtrar Status Permitidos').first().json.nfsPermitidas || [];\nconst setPermitidas = new Set(listaPermitidas);\n\nconst notasPdf = todosArquivos.filter(nome => /^[1-9]\\d{4,5}(?:-DACTe)?\\.pdf$/i.test(nome));\n\nconst notasPendentes = notasPdf.filter(notaArquivo => {\n  const numNota = notaArquivo.replace(/(?:-DACTe)?\\.pdf$/i, '').replace(/^0+/, '');\n  if (!setPermitidas.has(numNota)) return false;\n\n  const regexComprovante = new RegExp(`^(?:\\\\d+\\\\s+${numNota}|${numNota}\\\\s*-\\\\s*oc)\\\\.pdf$`, 'i');\n  return !todosArquivos.some(arq => arq !== notaArquivo && regexComprovante.test(arq));\n});\n\nif (notasPendentes.length === 0) {\n  return [{ json: { _semNotas: true } }];\n}\n\nreturn notasPendentes.map(arquivo => ({\n  json: {\n    arquivo,\n    caminhoCompleto: `${pastaBase}\\\\${arquivo}`\n  }\n}));\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        192,
+        -48,
         0
       ],
       "id": "4744764f-6cd2-49e6-a472-ea418ed1f8c4",
@@ -21,7 +21,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        0,
+        -224,
         0
       ],
       "id": "f7e40842-a722-45e2-8d2d-42cdc363adbe",
@@ -70,7 +70,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nconst metadados = $('Converter Base64 para Binário').all();\n\nconst rawLista = ($('Listar Arquivos da Pasta').first().json.stdout || '').trim();\nconst arquivosExistentes = rawLista\n  ? rawLista.split('|').map(s => s.trim().toLowerCase()).filter(Boolean)\n  : [];\nconst setArquivos = new Set(arquivosExistentes);\n\nconst resultados = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const texto = items[i].json.text || '';\n  const meta = metadados[i]?.json || {};\n\n  if (!texto) continue;\n\n  // 1. Varre TODAS as ocorrências de \"EVENTO <TIPO>\" para pular o \"EVENTO FRETE\" solto do cabeçalho da NFS-e\n  const todosEventos = Array.from(\n    texto.matchAll(/EVENTO\\s+([A-ZÇÃÕÉÊÍÓÚ]+)/gi),\n    m => m[1].trim().toUpperCase()\n  );\n\n  // Pega o primeiro evento que NÃO seja frete comum (ex: DESCARGA, REENTREGA, DEVOLUÇÃO, RETORNO, ESTADIA)\n  const eventoExtra = todosEventos.find(ev => ev !== 'FRETE');\n\n  // 2. Extrai o número da OC (cobre \"OC-1604390\", \"OC: 1604390\", \"OC 1604390\")\n  const matchOC = texto.match(/\\bOC\\s*(?:N[º°.]?\\s*)?[-:./]?\\s*(\\d{5,8})\\b/i);\n  const numeroOC = matchOC ? matchOC[1] : null;\n\n  // Se só existe \"EVENTO FRETE\" e não há OC de extra-frete, descarta (comprovante é canhoto físico)\n  if (!eventoExtra) {\n    continue;\n  }\n\n  // 3. Extrai DT (7 a 8 dígitos, cobrindo \"DT-14404032\" e \"DT: 14403748\")\n  const matchDTCompleto = texto.match(/\\bDT\\s*[-:./]?\\s*(?:DT\\s*[-:./]?\\s*)?(\\d{7,8})\\b/i);\n  const matchDTCurto = texto.match(/\\bDT\\s*[-:./]?\\s*(\\d+)\\b/i);\n  const numeroDT = matchDTCompleto ? matchDTCompleto[1] : (matchDTCurto ? matchDTCurto[1] : null);\n\n\n  const arquivoNome = meta.arquivo || '';\n  const numNota = arquivoNome.replace(/(?:-DACTe)?\\.pdf$/i, '');\n  const isDescarga = eventoExtra === 'DESCARGA';\n\n  // 4. Verifica se o comprovante já está salvo na pasta L:\\\n  const jaTemComprovante = Boolean(\n    numeroOC && (\n      setArquivos.has(`${numeroOC}.pdf`) ||\n      setArquivos.has(`${numeroOC} ${numNota}.pdf`) ||\n      setArquivos.has(`${numNota} - oc.pdf`)\n    )\n  );\n\n  resultados.push({\n    json: {\n      notaPdf: arquivoNome,\n      tipoDocumento: /-dacte\\.pdf$/i.test(arquivoNome) ? 'DACTE' : 'NFSE',\n      numNota,\n      tipoEvento: eventoExtra,\n      numeroOC,\n      numeroDT,\n      validarAutorizacao: isDescarga, // true apenas para DESCARGA; false para REENTREGA/DEVOLUÇÃO/RETORNO\n      jaTemComprovante\n    }\n  });\n}\n\nreturn resultados;\n"
+        "jsCode": "const items = $input.all();\nconst metadados = $('Converter Base64 para Binário').all();\n\nconst rawLista = ($('Listar Arquivos da Pasta').first().json.stdout || '').trim();\nconst arquivosExistentes = rawLista\n  ? rawLista.split('|').map(s => s.trim().toLowerCase()).filter(Boolean)\n  : [];\nconst setArquivos = new Set(arquivosExistentes);\n\nconst resultados = [];\n\nfor (let i = 0; i < items.length; i++) {\n  const texto = items[i].json.text || '';\n  const meta = metadados[i]?.json || {};\n\n  if (!texto) continue;\n\n  // 1. Varre TODAS as ocorrências de \"EVENTO <TIPO>\" para pular o \"EVENTO FRETE\" solto do cabeçalho da NFS-e\nconst normalizar = (s) => String(s || '')\n  .normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '')\n  .trim()\n  .toUpperCase();\n\nconst eventosIgnorados = new Set(['FRETE', 'VALE', 'VALE-PEDAGIO', 'PEDAGIO']);\n\nconst todosEventos = Array.from(\n  texto.matchAll(/EVENTO\\s+([A-ZÇÃÕÉÊÍÓÚ-]+)/gi),\n  m => normalizar(m[1]).replace(/-+$/, '')\n);\n\nconst eventoExtra = todosEventos.find(ev => !eventosIgnorados.has(ev));\n\n\n  // 2. Extrai o número da OC (cobre \"OC-1604390\", \"OC: 1604390\", \"OC 1604390\")\n  const matchOC = texto.match(/\\bOC\\s*(?:N[º°.]?\\s*)?[-:./]?\\s*(\\d{5,8})\\b/i);\n  const numeroOC = matchOC ? matchOC[1] : null;\n\n  // Se só existe \"EVENTO FRETE\" e não há OC de extra-frete, descarta (comprovante é canhoto físico)\n  if (!eventoExtra) {\n    continue;\n  }\n\n  // 3. Extrai DT (7 a 8 dígitos, cobrindo \"DT-14404032\" e \"DT: 14403748\")\n  const matchDTCompleto = texto.match(/\\bDT\\s*[-:./]?\\s*(?:DT\\s*[-:./]?\\s*)?(\\d{7,8})\\b/i);\n  const matchDTCurto = texto.match(/\\bDT\\s*[-:./]?\\s*(\\d+)\\b/i);\n  const numeroDT = matchDTCompleto ? matchDTCompleto[1] : (matchDTCurto ? matchDTCurto[1] : null);\n\n\n  const arquivoNome = meta.arquivo || '';\n  const numNota = arquivoNome.replace(/(?:-DACTe)?\\.pdf$/i, '');\n  const exigeValidacao =\n  eventoExtra === 'DESCARGA' ||\n  eventoExtra === 'ESTADIA' ||\n  eventoExtra.startsWith('DESLOCAMENTO');\n\n\n  // 4. Verifica se o comprovante já está salvo na pasta L:\\\n  const jaTemComprovante = Boolean(\n    numeroOC && (\n      setArquivos.has(`${numeroOC}.pdf`) ||\n      setArquivos.has(`${numeroOC} ${numNota}.pdf`) ||\n      setArquivos.has(`${numNota} - oc.pdf`)\n    )\n  );\n\n  resultados.push({\n    json: {\n      notaPdf: arquivoNome,\n      tipoDocumento: /-dacte\\.pdf$/i.test(arquivoNome) ? 'DACTE' : 'NFSE',\n      numNota,\n      tipoEvento: eventoExtra,\n      numeroOC,\n      numeroDT,\n      validarAutorizacao: exigeValidacao, // true apenas para DESCARGA; false para REENTREGA/DEVOLUÇÃO/RETORNO\n      jaTemComprovante\n    }\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -133,7 +133,7 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        400,
+        432,
         0
       ],
       "id": "a95dea0c-130f-4db5-9acc-7017907d3ce3",
@@ -141,26 +141,28 @@
     },
     {
       "parameters": {
-        "command": "=node C:\\caminho\\b2c-bot\\b2c_comprovantes.js {{ JSON.stringify($input.all().map(i => i.json)).base64Encode() }}\n"
+        "command": "=node C:\\automacoes\\b2c-bot\\b2c_comprovantes.js {{ JSON.stringify($input.all().map(i => i.json)).base64Encode() }}\n"
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1856,
-        -272
+        2032,
+        -208
       ],
       "id": "082465d6-9568-453a-b0ab-6929e36a0edc",
-      "name": "Consultar B2C e Salvar PDFs"
+      "name": "Consultar B2C e Salvar PDFs",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
     },
     {
       "parameters": {
-        "jsCode": "const rawStdout = $input.first().json.stdout || '[]';\nlet itens = [];\n\ntry {\n  itens = JSON.parse(rawStdout);\n} catch (e) {\n  return [{ json: { mensagem: 'Erro ao ler retorno do robô B2C: ' + e.message, notasLiberadas: [] } }];\n}\n\nconst salvos = itens.filter(i => i.statusB2C === 'salvo');\nconst aguardando = itens.filter(i => i.statusB2C === 'aguardando_autorizacao');\nconst jaExistiam = itens.filter(i => i.statusB2C === 'ja_existia');\nconst erros = itens.filter(i => !['salvo', 'aguardando_autorizacao', 'ja_existia'].includes(i.statusB2C));\n\n// Notas que têm comprovante garantido na L:\\ (baixado agora ou já existente)\nconst notasLiberadas = [...salvos, ...jaExistiam]\n  .map(i => String(i.numNota || '').trim())\n  .filter(Boolean);\n\nconst linhas = [\n  `✅ Salvos agora na L:\\\\: ${salvos.length}`,\n  `⏳ Aguardando recibo no B2C: ${aguardando.length}`,\n  `📁 Já existiam na L:\\\\: ${jaExistiam.length}`\n];\n\nif (salvos.length > 0) {\n  linhas.push('\\nNovos arquivos:\\n- ' + salvos.map(i => i.arquivoSalvo).join('\\n- '));\n}\n\nif (aguardando.length > 0) {\n  linhas.push('\\nPendentes (Aguard. Recibo):\\n- ' + aguardando.map(i => `NF ${i.numNota} (OC ${i.numeroOC})`).join('\\n- '));\n}\n\nif (erros.length > 0) {\n  linhas.push(`\\n⚠️ Erros/Não encontrados: ${erros.length}`);\n}\n\nreturn [\n  {\n    json: {\n      mensagem: linhas.join('\\n'),\n      notasLiberadas\n    }\n  }\n];\n"
+        "jsCode": "let itens = [];\nconst errosParse = [];\n\nfor (const [idx, lote] of $input.all().entries()) {\n  const rawStdout = lote.json.stdout || '[]';\n  try {\n    const parsed = JSON.parse(rawStdout);\n    if (Array.isArray(parsed)) {\n      itens.push(...parsed);\n    }\n  } catch (e) {\n    errosParse.push(`Lote ${idx + 1}: ${e.message}`);\n  }\n}\n\nif (itens.length === 0 && errosParse.length > 0) {\n  return [{\n    json: {\n      mensagem: 'Erro ao ler retorno do robô B2C: ' + errosParse.join(' | '),\n      statusLog: 'ERRO',\n      resumoCurto: 'Falha ao ler saída do robô B2C',\n      notasLiberadas: [],\n      notasPendentes: [],\n      notasVerificar: []\n    }\n  }];\n}\n\nconst salvos = itens.filter(i => i.statusB2C === 'salvo');\nconst aguardando = itens.filter(i => i.statusB2C === 'aguardando_autorizacao');\nconst jaExistiam = itens.filter(i => i.statusB2C === 'ja_existia');\nconst erros = itens.filter(i => !['salvo', 'aguardando_autorizacao', 'ja_existia'].includes(i.statusB2C));\n\nconst notasLiberadas = [...salvos, ...jaExistiam]\n  .map(i => String(i.numNota || '').trim())\n  .filter(Boolean);\n\nconst notasPendentes = aguardando\n  .map(i => String(i.numNota || '').trim())\n  .filter(Boolean);\n\nconst notasVerificar = erros\n  .map(i => ({\n    nf: String(i.numNota || '').trim(),\n    motivo: i.statusB2C === 'nao_encontrado_no_b2c'\n      ? `OC ${i.numeroOC} não encontrada no B2C`\n      : `Erro ao consultar OC ${i.numeroOC} no B2C`\n  }))\n  .filter(x => x.nf);\n\nconst linhas = [\n  `✅ Salvos agora na L:\\\\: ${salvos.length}`,\n  `⏳ Aguardando recibo no B2C: ${aguardando.length}`,\n  `📁 Já existiam na L:\\\\: ${jaExistiam.length}`\n];\n\nif (salvos.length > 0) {\n  linhas.push('\\nNovos arquivos:\\n- ' + salvos.map(i => i.arquivoSalvo).join('\\n- '));\n}\n\nif (aguardando.length > 0) {\n  linhas.push('\\nPendentes (Aguard. Recibo):\\n- ' + aguardando.map(i => `NF ${i.numNota} (OC ${i.numeroOC})`).join('\\n- '));\n}\n\nif (erros.length > 0) {\n  linhas.push('\\n⚠️ Erros/Não encontrados:\\n- ' + erros.map(i => `NF ${i.numNota} (OC ${i.numeroOC} - ${i.statusB2C})`).join('\\n- '));\n}\n\nconst statusLog = itens.length === 0\n  ? 'SEM PENDÊNCIAS'\n  : (erros.length > 0 ? 'COM ALERTAS' : 'CONCLUÍDO');\n\nconst resumoCurto = `${salvos.length} salvo(s) | ${aguardando.length} aguard. | ${jaExistiam.length} já existiam | ${erros.length} erro(s)`;\n\nreturn [{\n  json: {\n    mensagem: linhas.join('\\n'),\n    statusLog,\n    resumoCurto,\n    notasLiberadas,\n    notasPendentes,\n    notasVerificar\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2016,
-        -272
+        2272,
+        -256
       ],
       "id": "481ad363-6acb-4d98-8a88-46d9e7fcd3a9",
       "name": "Resultado B2C"
@@ -169,33 +171,17 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "baixar-comprovantes-b2c",
-        "responseMode": "responseNode",
         "options": {}
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.2,
       "position": [
-        -224,
+        -768,
         0
       ],
       "id": "256044d6-9559-4e75-af76-484e6f39009f",
       "name": "Webhook",
-      "webhookId": "WEBHOOK_ID"
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={\n  \"mensagem\": {{ JSON.stringify($json.mensagem) }},\n  \"notasLiberadas\": {{ JSON.stringify($json.notasLiberadas) }}\n}\n",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.5,
-      "position": [
-        2240,
-        -272
-      ],
-      "id": "f147f736-3673-43fa-9245-1239978a2576",
-      "name": "Respond to Webhook"
+      "webhookId": "SEU_WEBHOOK_ID"
     },
     {
       "parameters": {
@@ -206,8 +192,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -32,
-        -240
+        -160,
+        -256
       ],
       "id": "4382f930-19b6-4152-b7f7-8883179bbdb3",
       "name": "Sticky Note"
@@ -221,8 +207,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        176,
-        -224
+        48,
+        -240
       ],
       "id": "f8362fb3-ea6a-46fb-9b5e-ed4c4df01985",
       "name": "Sticky Note1"
@@ -269,6 +255,706 @@
       ],
       "id": "82a40a20-e002-4f35-be16-142c114b0929",
       "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "batchSize": 15,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1856,
+        -272
+      ],
+      "id": "36fb40d2-424e-4e03-8057-2a748f6f0b45",
+      "name": "Loop Over Items1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const limparNF = (n) => String(n || '').replace(/\\./g, '').trim().replace(/^0+/, '');\n\nconst limpar = (arr) => Array.isArray(arr)\n  ? [...new Set(arr.map(limparNF).filter(Boolean))]\n  : [];\n\nconst notasLiberadas = limpar($input.first().json.notasLiberadas);\nconst notasPendentes = limpar($input.first().json.notasPendentes);\nconst rawVerificar = $input.first().json.notasVerificar;\n\nconst notasVerificar = Array.isArray(rawVerificar)\n  ? rawVerificar\n      .map(i => ({ nf: limparNF(i.nf), motivo: String(i.motivo || '').trim() }))\n      .filter(i => i.nf && i.motivo)\n  : [];\n\nif (notasLiberadas.length === 0 && notasPendentes.length === 0 && notasVerificar.length === 0) {\n  return [];\n}\n\nreturn [{ json: { notasLiberadas, notasPendentes, notasVerificar } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        -256
+      ],
+      "id": "ce3a85a0-4d0c-4f79-bbec-680c1a1b5edb",
+      "name": "Verificar Notas Liberadas"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(item =>\n  item.json.jaTemComprovante === false && !item.json.numeroOC\n);\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        160
+      ],
+      "id": "e4dbf638-b045-4144-be45-527c7d002096",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARQUIVO",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "STATUS": "={{ $json.STATUS }}",
+            "OBSERVAÇÃO": "={{ $json.OBSERVACAO }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "DT",
+              "displayName": "DT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "NF",
+              "displayName": "NF",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EVENTO",
+              "displayName": "EVENTO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DATA COLETA",
+              "displayName": "DATA COLETA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "UPLOAD",
+              "displayName": "UPLOAD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "STATUS",
+              "displayName": "STATUS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "OBSERVAÇÃO",
+              "displayName": "OBSERVAÇÃO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "STATUS BANCO",
+              "displayName": "STATUS BANCO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 2,
+              "firstDataRow": 3
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        3440,
+        -256
+      ],
+      "id": "7f196c7b-05bc-4324-80fd-6e36049b91ee",
+      "name": "Marcar OC Pronto",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const {\n  notasLiberadas = [],\n  notasPendentes = [],\n  notasVerificar = []\n} = $('Verificar Notas Liberadas').first().json;\n\nconst setLiberadas = new Set(notasLiberadas);\nconst setPendentes = new Set(notasPendentes);\n// NOVO: transforma [{ nf, motivo }] em mapa NF -> motivo\nconst mapVerificar = new Map(notasVerificar.map(v => [v.nf, v.motivo]));\n\nconst normalizar = (txt) =>\n  String(txt || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toUpperCase();\n\nconst eventosIgnorados = new Set(['FRETE', 'VALE PEDAGIO', 'VALE-PEDAGIO']);\nconst bloqueadosLiberar = new Set(['SUBIU', 'OC PRONTO PARA SUBIR']);\nconst bloqueadosNaoLiberado = new Set(['SUBIU', 'OC PRONTO PARA SUBIR', 'NAO LIBERADO', 'DEU ERRO']);\nconst bloqueadosVerificar = new Set(['SUBIU', 'OC PRONTO PARA SUBIR', 'NAO LIBERADO', 'DEU ERRO']);\n\nconst atualizar = [];\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const nfLimpa = String(row.NF ?? '').replace(/\\./g, '').trim().replace(/^0+/, '');\n  const evento = normalizar(row.EVENTO);\n  const statusAtual = normalizar(row.STATUS);\n  // NOVO: lê o texto que já está na coluna OBSERVAÇÃO da planilha\n  const obsAtual = String(row['OBSERVAÇÃO'] ?? '').trim();\n\n  if (!nfLimpa || !row.row_number || eventosIgnorados.has(evento)) continue;\n\n  if (setLiberadas.has(nfLimpa) && !bloqueadosLiberar.has(statusAtual)) {\n    atualizar.push({\n      json: {\n        row_number: row.row_number,\n        NF: nfLimpa,\n        EVENTO: evento,\n        STATUS: 'OC PRONTO PARA SUBIR',\n        OBSERVACAO: obsAtual // mantém o que já estava escrito\n      }\n    });\n  } else if (setPendentes.has(nfLimpa) && !bloqueadosNaoLiberado.has(statusAtual)) {\n    atualizar.push({\n      json: {\n        row_number: row.row_number,\n        NF: nfLimpa,\n        EVENTO: evento,\n        STATUS: 'NÃO LIBERADO',\n        OBSERVACAO: obsAtual // mantém o que já estava escrito\n      }\n    });\n  } else if (\n    // NOVO: só escreve erro se a nota não estiver nas listas anteriores nem travada\n    !setLiberadas.has(nfLimpa) &&\n    !setPendentes.has(nfLimpa) &&\n    mapVerificar.has(nfLimpa) &&\n    !bloqueadosVerificar.has(statusAtual)\n  ) {\n    const motivo = mapVerificar.get(nfLimpa);\n    // evita duplicar o aviso ou gastar cota se já estiver anotado\n    if (normalizar(obsAtual).includes(normalizar(motivo))) continue;\n\n    atualizar.push({\n      json: {\n        row_number: row.row_number,\n        NF: nfLimpa,\n        EVENTO: evento,\n        STATUS: row.STATUS ?? '', // mantém o STATUS original\n        OBSERVACAO: obsAtual ? `${obsAtual} | ${motivo}` : motivo\n      }\n    });\n  }\n}\n\nreturn atualizar;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3200,
+        -256
+      ],
+      "id": "db92668a-469f-41c7-bb9b-a972a5853adb",
+      "name": "Filtrar Linhas para Atualizar"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARQUIVO",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 2,
+              "firstDataRow": 3
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "executeOnce": true,
+      "position": [
+        2960,
+        -256
+      ],
+      "id": "a8901752-1c98-4f40-a2b5-ed2822d27ccd",
+      "name": "Ler CONTROLE LUPEON",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARQUIVO",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "STATUS": "={{ $json.STATUS }}",
+            "OBSERVAÇÃO": "={{ $json.OBSERVACAO }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "DT",
+              "displayName": "DT",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "NF",
+              "displayName": "NF",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EVENTO",
+              "displayName": "EVENTO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DATA COLETA",
+              "displayName": "DATA COLETA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "UPLOAD",
+              "displayName": "UPLOAD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "STATUS",
+              "displayName": "STATUS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "OBSERVAÇÃO",
+              "displayName": "OBSERVAÇÃO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "STATUS BANCO",
+              "displayName": "STATUS BANCO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 2,
+              "firstDataRow": 3
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        2528,
+        176
+      ],
+      "id": "283314db-4242-4fdd-aef6-b16974a273a8",
+      "name": "Marcar OC Pronto1",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const semOC = $('Code in JavaScript').all()\n  .map(i => String(i.json.numNota || '').replace(/\\./g, '').trim().replace(/^0+/, ''))\n  .filter(Boolean);\n\nconst setSemOC = new Set(semOC);\nif (setSemOC.size === 0) return [];\n\nconst normalizar = (txt) =>\n  String(txt || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toUpperCase();\n\nconst eventosIgnorados = new Set(['FRETE', 'VALE PEDAGIO', 'VALE-PEDAGIO']);\nconst bloqueados = new Set(['SUBIU', 'OC PRONTO PARA SUBIR', 'NAO LIBERADO', 'DEU ERRO', 'FALTA ARQUIVO']);\nconst aviso = 'Verificar manual (sem OC no PDF)';\n\nconst atualizar = [];\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const nfLimpa = String(row.NF ?? '').replace(/\\./g, '').trim().replace(/^0+/, '');\n  const evento = normalizar(row.EVENTO);\n  const statusAtual = normalizar(row.STATUS);\n  const obsAtual = String(row['OBSERVAÇÃO'] ?? '').trim();\n\n  if (!nfLimpa || !row.row_number || eventosIgnorados.has(evento)) continue;\n  if (!setSemOC.has(nfLimpa) || bloqueados.has(statusAtual)) continue;\n  if (normalizar(obsAtual).includes(normalizar(aviso))) continue;\n\n  atualizar.push({\n    json: {\n      row_number: row.row_number,\n      NF: nfLimpa,\n      EVENTO: evento,\n      STATUS: 'FALTA ARQUIVO',\n      OBSERVACAO: obsAtual ? `${obsAtual} | ${aviso}` : aviso\n    }\n  });\n}\n\nreturn atualizar;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2288,
+        176
+      ],
+      "id": "2c5a999f-cd4e-4118-a292-52b7af658daa",
+      "name": "Filtrar Linhas para Atualizar1"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "ARQUIVO",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 2,
+              "firstDataRow": 3
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "executeOnce": true,
+      "position": [
+        2048,
+        176
+      ],
+      "id": "6cb23b41-2f8a-4ee6-941e-da0105cc81fa",
+      "name": "Ler CONTROLE LUPEON1",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SEU_GID_ARQUIVO",
+          "mode": "list",
+          "cachedResultName": "ARQUIVO",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit#gid=SEU_GID_ARQUIVO"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 2,
+              "firstDataRow": 3
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -576,
+        0
+      ],
+      "id": "3a384701-7c34-4bdf-b290-618742eeb6ac",
+      "name": "Ler ARQUIVO (Filtro Inicial)",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst normalizar = (s) =>\n  String(s || '')\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .trim()\n    .toUpperCase();\n\nconst MAPA_FILTROS = {\n  'EM_BRANCO': '',\n  'NAO_LIBERADO': 'NAO LIBERADO'\n};\n\nlet filtrosRecebidos = null;\ntry {\n  const webhookData = $('Webhook').first().json;\n  const body = webhookData.body || webhookData;\n  if (Array.isArray(body.statusFiltro) && body.statusFiltro.length > 0) {\n    filtrosRecebidos = body.statusFiltro.map(f => {\n      const norm = normalizar(f);\n      return Object.prototype.hasOwnProperty.call(MAPA_FILTROS, norm)\n        ? MAPA_FILTROS[norm]\n        : norm;\n    });\n  }\n} catch (e) {}\n\nconst statusFinal = filtrosRecebidos || ['', 'NAO LIBERADO'];\nconst statusPermitidos = new Set(statusFinal);\nconst statusExibicao = statusFinal\n  .map(s => (s === '' ? 'EM BRANCO' : s === 'NAO LIBERADO' ? 'NÃO LIBERADO' : s))\n  .join(', ');\n\nconst eventosIgnorados = new Set(['FRETE', 'VALE PEDAGIO', 'VALE-PEDAGIO']);\nconst nfsPermitidas = new Set();\n\nfor (const item of items) {\n  const row = item.json || {};\n  const nfLimpa = String(row.NF ?? '').replace(/\\./g, '').trim().replace(/^0+/, '');\n  const evento = normalizar(row.EVENTO);\n  const upload = String(row.UPLOAD ?? '').trim();\n  const statusAtual = normalizar(row.STATUS);\n\n  if (!nfLimpa) continue;\n  if (eventosIgnorados.has(evento)) continue;\n  if (upload !== '') continue;\n  if (!statusPermitidos.has(statusAtual)) continue;\n\n  nfsPermitidas.add(nfLimpa);\n}\n\nreturn [{\n  json: {\n    statusExibicao,\n    nfsPermitidas: Array.from(nfsPermitidas),\n    totalPermitidas: nfsPermitidas.size\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        0
+      ],
+      "id": "6f8e8f83-520c-4c85-b649-e9919f5ac664",
+      "name": "Filtrar Status Permitidos"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b701f50b-f0ff-49d7-a4f2-6c88b8016884",
+              "leftValue": "={{ $json.caminhoCompleto }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        112,
+        16
+      ],
+      "id": "a9cd9f84-cbf0-40ef-9ce2-7d4c60555feb",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const filtros = $('Filtrar Status Permitidos').first().json.statusExibicao;\nreturn [{\n  json: {\n    mensagem: `ℹ️ Nenhum PDF pendente encontrado na L:\\\\ para os status selecionados (${filtros}).`,\n    statusLog: 'SEM PENDÊNCIAS',\n    resumoCurto: '0 PDFs na fila'\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        560
+      ],
+      "id": "6b58f146-5f6a-45c0-95af-ccbe7b74c564",
+      "name": "Mensagem Fila Vazia"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "SEU_ID_PLANILHA",
+          "mode": "list",
+          "cachedResultName": "CONTROLE LUPEON",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "SEU_GID_LOGS_N8N",
+          "mode": "list",
+          "cachedResultName": "LOGS_N8N",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/SEU_ID_PLANILHA/edit#gid=SEU_GID_LOGS_N8N"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "DATA_HORA": "={{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm') }}",
+            "FLUXO": "B2C",
+            "STATUS": "={{ $json.statusLog }}",
+            "FILTROS": "={{ $('Filtrar Status Permitidos').first().json.statusExibicao }}",
+            "RESUMO_CURTO": "={{ $json.resumoCurto }}",
+            "RELATORIO": "={{ $json.mensagem }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "DATA_HORA",
+              "displayName": "DATA_HORA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "FLUXO",
+              "displayName": "FLUXO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "STATUS",
+              "displayName": "STATUS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "FILTROS",
+              "displayName": "FILTROS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RESUMO_CURTO",
+              "displayName": "RESUMO_CURTO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "RELATORIO",
+              "displayName": "RELATORIO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "FILTROS:",
+              "displayName": "FILTROS:",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "🔍 SÓ B2C",
+              "displayName": "🔍 SÓ B2C",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "🔍 SÓ ONE",
+              "displayName": "🔍 SÓ ONE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "🔍 VER ERROS",
+              "displayName": "🔍 VER ERROS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3312,
+        576
+      ],
+      "id": "5ec088f2-c7d6-4257-8802-4b6ae8ed01f8",
+      "name": "Registrar Log B2C",
+      "credentials": {
+        "googleApi": {
+          "id": "CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -288,7 +974,7 @@
       "main": [
         [
           {
-            "node": "Loop Over Items",
+            "node": "If1",
             "type": "main",
             "index": 0
           }
@@ -361,7 +1047,14 @@
       "main": [
         [
           {
-            "node": "Consultar B2C e Salvar PDFs",
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
             "type": "main",
             "index": 0
           }
@@ -372,7 +1065,7 @@
       "main": [
         [
           {
-            "node": "Resultado B2C",
+            "node": "Loop Over Items1",
             "type": "main",
             "index": 0
           }
@@ -383,12 +1076,7 @@
       "main": [
         [
           {
-            "node": "Listar Arquivos da Pasta",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Filtrar Notas da Fila",
+            "node": "Ler ARQUIVO (Filtro Inicial)",
             "type": "main",
             "index": 0
           }
@@ -399,7 +1087,152 @@
       "main": [
         [
           {
-            "node": "Respond to Webhook",
+            "node": "Verificar Notas Liberadas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Registrar Log B2C",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [
+          {
+            "node": "Resultado B2C",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consultar B2C e Salvar PDFs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Notas Liberadas": {
+      "main": [
+        [
+          {
+            "node": "Ler CONTROLE LUPEON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Linhas para Atualizar": {
+      "main": [
+        [
+          {
+            "node": "Marcar OC Pronto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler CONTROLE LUPEON": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Linhas para Atualizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Linhas para Atualizar1": {
+      "main": [
+        [
+          {
+            "node": "Marcar OC Pronto1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler CONTROLE LUPEON1": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Linhas para Atualizar1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Ler CONTROLE LUPEON1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler ARQUIVO (Filtro Inicial)": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Status Permitidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Status Permitidos": {
+      "main": [
+        [
+          {
+            "node": "Listar Arquivos da Pasta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mensagem Fila Vazia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar OC Pronto": {
+      "main": [
+        []
+      ]
+    },
+    "Mensagem Fila Vazia": {
+      "main": [
+        [
+          {
+            "node": "Registrar Log B2C",
             "type": "main",
             "index": 0
           }
@@ -412,11 +1245,12 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b354f96f-bb26-4181-913d-3bc6c678651e",
+  "versionId": "VERSION_ID",
   "meta": {
+    "templateCredsSetupCompleted": true,
     "instanceId": "INSTANCE_ID"
   },
   "nodeGroups": [],
-  "id": "whRAyLGoZD3GFieZ",
+  "id": "WORKFLOW_ID",
   "tags": []
 }
