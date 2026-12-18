@@ -1,0 +1,12 @@
+{
+  "name": "onenetwork-canhotos-bot",
+  "version": "1.0.0",
+  "description": "Robô Playwright para download de anexos de entrega (canhotos) no portal One Network",
+  "main": "onenetwork-bot.js",
+  "scripts": {
+    "start": "node onenetwork-bot.js"
+  },
+  "dependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}
