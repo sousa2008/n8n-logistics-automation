@@ -7,7 +7,7 @@
           "interval": [
             {
               "field": "minutes",
-              "minutesInterval": 1
+              "minutesInterval": 3
             }
           ]
         }
@@ -15,10 +15,10 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
       "position": [
-        -1392,
-        32
+        -1280,
+        960
       ],
-      "id": "6589a8cd-c0af-4e28-8374-ccf58e2454f4",
+      "id": "71d4d796-39c5-4086-bdf8-98858b822bdf",
       "name": "Schedule Trigger"
     },
     {
@@ -28,10 +28,10 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        -1200,
-        32
+        -1088,
+        960
       ],
-      "id": "9e05fc2d-a307-4d72-9391-18544b1cabb2",
+      "id": "d8c4b7d4-d2a7-42c4-b909-bee305f3a257",
       "name": "VERIFICAR PASTA",
       "onError": "continueRegularOutput"
     },
@@ -42,10 +42,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -752,
-        16
+        -736,
+        944
       ],
-      "id": "6a557477-d431-4639-b328-62f041aeca07",
+      "id": "5eb0367e-a971-4729-82e6-bdcafa6c2736",
       "name": "ESCOLHER PDFS"
     },
     {
@@ -56,10 +56,10 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        -544,
-        16
+        -432,
+        944
       ],
-      "id": "2cbb444a-fe17-4336-a71b-9ffff051a2f7",
+      "id": "eda77e01-55b8-47e6-90a4-6d5b6fa08e94",
       "name": "LER PDFS"
     },
     {
@@ -70,10 +70,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -384,
-        16
+        -272,
+        944
       ],
-      "id": "4b58af6a-82e0-4a1a-8d2a-6859cbefca0a",
+      "id": "ecdf6458-ea11-45b0-ad03-80f3e2b9274d",
       "name": "CRIAR BINARY PDF"
     },
     {
@@ -84,10 +84,10 @@
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1.1,
       "position": [
-        -224,
-        16
+        -112,
+        944
       ],
-      "id": "8f4cdbe8-a289-47ca-be88-fa03c3376e37",
+      "id": "6e9a0985-b27d-4570-bcb7-b207717e0cac",
       "name": "EXTRAIR TEXTO PDF"
     },
     {
@@ -97,58 +97,71 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        480,
-        32
+        448,
+        960
       ],
-      "id": "b57ebe3b-4122-4b1e-8645-9bf3b583bced",
+      "id": "bfd6aa21-3389-46de-b952-581326ea4194",
       "name": "EXTRAIR DADOS PDF"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://seu-webmail.exemplo.com.br/service/soap",
+        "url": "https://SEU_WEBMAIL_ZIMBRA/service/soap",
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/xml",
-        "body": "<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">   <soap:Body>     <AuthRequest xmlns=\"urn:zimbraAccount\">       <account by=\"name\">SEU_EMAIL_AQUI</account>       <password>SUA_SENHA_AQUI</password>     </AuthRequest>   </soap:Body> </soap:Envelope>",
+        "body": "<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">   <soap:Body>     <AuthRequest xmlns=\"urn:zimbraAccount\">       <account by=\"name\">SEU_EMAIL_ZIMBRA</account>       <password>SUA_SENHA_ZIMBRA</password>     </AuthRequest>   </soap:Body> </soap:Envelope>",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        656,
-        32
+        896,
+        864
       ],
-      "id": "d16a62c9-6985-4318-ad92-3f36ef5749da",
-      "name": "ZIMBRA LOGIN"
+      "id": "801544a7-6be2-46bd-b1d3-c5380d1a4f71",
+      "name": "ZIMBRA LOGIN",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 1000
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://seu-webmail.exemplo.com.br/service/soap",
+        "url": "https://SEU_WEBMAIL_ZIMBRA/service/soap",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Cookie",
-              "value": "=ZM_AUTH_TOKEN={{ $json[\"data\"].match(/<authToken>(.*?)<\\/authToken>/)[1] }}\n"
+              "value": "=ZM_AUTH_TOKEN={{ $('TOKEN PRONTO').first().json.authToken }}\n"
             }
           ]
         },
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/xml",
-        "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\n  <soap:Body>\n    <SearchRequest xmlns=\"urn:zimbraMail\" types=\"message\">\n      <query>subject:\"Envio da NFe\" subject:\"{{ $('EXTRAIR DADOS PDF').item.json[\"NF Remessa PepsiCo\"].split(' ')[0].replace(/^0+/, '') }}\"</query>\n    </SearchRequest>\n  </soap:Body>\n</soap:Envelope>",
-        "options": {}
+        "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\n  <soap:Body>\n    <SearchRequest xmlns=\"urn:zimbraMail\" types=\"message\">\n      <query>subject:\"Envio da NFe\" subject:\"{{ $json[\"NF Remessa PepsiCo\"].split(' ')[0].replace(/^0+/, '') }}\"</query>\n    </SearchRequest>\n  </soap:Body>\n</soap:Envelope>",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1200
+            }
+          }
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        912,
-        32
+        1344,
+        960
       ],
-      "id": "2c9fcc27-20a3-4479-a061-9090b6bb1fbe",
-      "name": "ZIMBRA BUSCAR NF"
+      "id": "589d4b0b-a147-44ef-89a7-cc01ee0939a5",
+      "name": "ZIMBRA BUSCAR NF",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "maxTries": 2
     },
     {
       "parameters": {
@@ -157,10 +170,10 @@
       "type": "n8n-nodes-base.xml",
       "typeVersion": 1,
       "position": [
-        2064,
-        32
+        2192,
+        960
       ],
-      "id": "9898c984-20a8-4db6-ba9c-15f42133be52",
+      "id": "d1fe5e29-c526-4242-99b7-f1189a169a26",
       "name": "XML PARA JSON"
     },
     {
@@ -170,13 +183,13 @@
             {
               "id": "5197c63e-23ec-4bcb-a1e2-0d5c6a512d1b",
               "name": "CNPJ Embarcador",
-              "value": "00000000000000",
+              "value": "CNPJ_EMBARCADOR",
               "type": "string"
             },
             {
               "id": "9b865c1c-ae45-48ef-8d7c-2c94e0c480b2",
               "name": "CNPJ Transportadora",
-              "value": "00000000000000",
+              "value": "CNPJ_TRANSPORTADORA",
               "type": "string"
             },
             {
@@ -271,10 +284,10 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2256,
-        32
+        2368,
+        960
       ],
-      "id": "bc23712e-c765-4688-90c2-a9840cac3c61",
+      "id": "f10a9e50-ff6a-47f0-a468-047a5132f377",
       "name": "AJUSTAR CAMPOS"
     },
     {
@@ -286,10 +299,10 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.2,
       "position": [
-        2320,
-        176
+        2432,
+        1104
       ],
-      "id": "c57d373a-fa59-4d29-a49c-a5fdf694e2ea",
+      "id": "6e5465c2-a64f-4635-b100-df2dd0514003",
       "name": "JUNTAR DADOS"
     },
     {
@@ -303,48 +316,48 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        3280,
-        208
+        3392,
+        1136
       ],
-      "id": "0a19156e-a307-46dd-adfb-ff392797778d",
+      "id": "9bd87df0-718f-4eac-b870-75fe178bfa6b",
       "name": "GERAR CSV"
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\n\nconst resultados = [];\n\nfor (const [index, item] of items.entries()) {\n  const data = item.json.data || '';\n\n  // Recupera os dados originais do PDF\n  const dadosOriginais = $('EXTRAIR DADOS PDF').all()[index];\n\n  const nfPepsico =\n    dadosOriginais?.json?.[\"NF Remessa PepsiCo\"] || null;\n\n  if (!data) {\n    continue;\n  }\n\n  // Procura o primeiro id=\"...\" dentro da resposta\n  const match = data.match(/<m\\b[^>]*\\bid=\"([^\"]+)\"/);\n  // O regex busca uma tag <m com a fronteira \\b e com um [^>], que diz que deve\n  // ignorar \">\" (indicando que a tag <m não deve fechar antes do permitido).\n  // Após isso pode ter espaços (*) e encontra a palavra \"id=\", ignorando aspas [^\"]\n  // e permitindo espaços (+)\n\n  if (!match) {\n    console.log('========== EMAIL NÃO ENCONTRADO ==========');\n    console.log('NF pesquisada:', nfPepsico);\n    console.log('===========================================');\n    continue;\n  }\n\n  const messageId = match[1];\n\n  resultados.push({\n    json: {\n      ...item.json,\n      nfPepsico,\n      messageId\n    }\n  });\n}\n\nreturn resultados;"
+        "jsCode": "const items = $input.all();\nconst staticData = $getWorkflowStaticData('global');\nif (!staticData.cooldownNFs) staticData.cooldownNFs = {};\n\nconst resultados = [];\n\nfor (const [index, item] of items.entries()) {\n  const data = item.json.data || '';\n  const dadosOriginais = $('EXTRAIR DADOS PDF').all()[index];\n  const nfPepsico = dadosOriginais?.json?.[\"NF Remessa PepsiCo\"] || null;\n  const arquivo = dadosOriginais?.json?.arquivo || null;\n\n  if (!data) {\n    continue;\n  }\n\n  const match = data.match(/<m\\b[^>]*\\bid=\"([^\"]+)\"/);\n\n  if (!match) {\n    console.log('========== EMAIL NÃO ENCONTRADO ==========');\n    console.log('NF pesquisada:', nfPepsico, '| Arquivo:', arquivo);\n    console.log('===========================================');\n    if (arquivo) {\n      staticData.cooldownNFs[arquivo] = Date.now() + 15 * 60 * 1000;\n    }\n    continue;\n  }\n\n  const messageId = match[1];\n\n  if (arquivo && staticData.cooldownNFs[arquivo]) {\n    delete staticData.cooldownNFs[arquivo];\n  }\n\n  resultados.push({\n    json: {\n      ...item.json,\n      nfPepsico,\n      messageId\n    }\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1104,
-        32
+        1488,
+        960
       ],
-      "id": "844a1372-487f-4fb2-a2a8-f0f5fe232eb5",
+      "id": "ea81d6fa-f41c-4e9d-a76a-d77737eb5ba3",
       "name": "PEGAR ID DO EMAIL"
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\n\nconst resultados = [];\n\nfor (const item of items) {\n  const data = item.json.data || '';\n\n  if (!data) {\n    continue;\n  }\n\n  // Procura a parte MIME que contém o XML\n  const match = data.match(\n    /<mp\\b[^>]*ct=\"application\\/xml\"[^>]*filename=\"([^\"]+)\"[^>]*part=\"([^\"]+)\"/i\n  );\n\n  if (!match) {\n    continue;\n  }\n\n  const xmlFilename = match[1]; \n  // Pegamos o nome do XML arqivado\n  const xmlPart = match[2]; \n  // Pegamos a parte que o XML se encontra no email\n\n  resultados.push({\n    json: {\n      messageId: item.json.messageId,\n      xmlPart,\n      xmlFilename\n    }\n  });\n}\n\nreturn resultados;"
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const data = item.json.data || '';\n  if (!data) continue;\n\n  // Pega o ID do e-mail direto do XML atual\n  const matchId = data.match(/<m\\b[^>]*\\bid=\"([^\"]+)\"/i);\n  const messageId = matchId ? matchId[1] : null;\n\n  // Encontra a tag <mp> que tenha ct=\"application/xml\" independentemente da ordem dos atributos\n  const mpXml = data.match(/<mp\\b[^>]*\\bct=\"application\\/xml\"[^>]*>/i);\n  if (!mpXml || !messageId) continue;\n\n  const tag = mpXml[0];\n  const partMatch = tag.match(/\\bpart=\"([^\"]+)\"/i);\n  const fileMatch = tag.match(/\\bfilename=\"([^\"]+)\"/i);\n\n  if (!partMatch) continue;\n\n  resultados.push({\n    json: {\n      messageId,\n      xmlPart: partMatch[1],\n      xmlFilename: fileMatch ? fileMatch[1] : ''\n    }\n  });\n}\n\nreturn resultados;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1552,
-        32
+        1776,
+        960
       ],
-      "id": "cc341bf4-145c-4765-b00b-aa804a1c85f0",
+      "id": "37ea93c9-422c-44a0-9307-6269d412fcd4",
       "name": "LOCALIZAR XML"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://seu-webmail.exemplo.com.br/service/soap",
+        "url": "https://SEU_WEBMAIL_ZIMBRA/service/soap",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Cookie",
-              "value": "=ZM_AUTH_TOKEN={{ $(\"ZIMBRA LOGIN\").first().json[\"data\"].match(/<authToken>(.*?)<\\/authToken>/)[1] }}"
+              "value": "=ZM_AUTH_TOKEN={{ $('TOKEN PRONTO').first().json.authToken }}\n"
             }
           ]
         },
@@ -352,49 +365,11 @@
         "contentType": "raw",
         "rawContentType": "application/xml",
         "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">   <soap:Body>     <GetMsgRequest xmlns=\"urn:zimbraMail\">       <m id=\"{{ $('PEGAR ID DO EMAIL').item.json.messageId }}\"/>     </GetMsgRequest>   </soap:Body> </soap:Envelope>",
-        "options": {}
-      },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
-      "position": [
-        1312,
-        32
-      ],
-      "id": "5b533663-aceb-450a-b1fd-d573a1b2227e",
-      "name": "ZIMBRA PEGAR EMAIL"
-    },
-    {
-      "parameters": {
-        "url": "https://seu-webmail.exemplo.com.br/service/home/SEU_EMAIL_AQUI/",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "id",
-              "value": "={{ $(\"PEGAR ID DO EMAIL\").all()[$itemIndex].json.messageId }}"
-            },
-            {
-              "name": "part",
-              "value": "={{ $('LOCALIZAR XML').item.json.xmlPart }}"
-            },
-            {
-              "name": "auth",
-              "value": "qp"
-            },
-            {
-              "name": "zauthtoken",
-              "value": "={{ $(\"ZIMBRA LOGIN\").first().json[\"data\"].match(/<authToken>(.*?)<\\/authToken>/)[1] }}"
-            },
-            {
-              "name": "disp",
-              "value": "a"
-            }
-          ]
-        },
         "options": {
-          "response": {
-            "response": {
-              "responseFormat": "file"
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1200
             }
           }
         }
@@ -402,11 +377,52 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1728,
-        32
+        1616,
+        960
       ],
-      "id": "13e0f2b8-e07f-4534-9fb8-641527769c2a",
-      "name": "PEGAR XML1"
+      "id": "0d5fcb0c-ef09-42c5-819e-d96a059689b8",
+      "name": "ZIMBRA PEGAR EMAIL",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "url": "=https://SEU_WEBMAIL_ZIMBRA/service/content/get?id={{ $json.messageId }}&part={{ $json.xmlPart }}\n",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "=ZM_AUTH_TOKEN={{ $('TOKEN PRONTO').first().json.authToken }}\n\n"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1200
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1904,
+        960
+      ],
+      "id": "c20726b4-c0ab-4b0f-86ba-4f2b69f925f1",
+      "name": "PEGAR XML1",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "maxTries": 2
     },
     {
       "parameters": {
@@ -415,24 +431,23 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        240,
-        32
+        288,
+        960
       ],
-      "id": "9263a0c6-0809-42b2-b377-3e268a467049",
+      "id": "cb46457a-0521-458d-8e8c-bbca7aa05af0",
       "name": "VALIDAR NFS-E"
     },
     {
       "parameters": {
-        "operation": "xml",
-        "options": {}
+        "jsCode": "const items = $input.all();\nconst resultados = [];\n\nfor (const item of items) {\n  const xml = (item.json.data || '').trim();\n\n  if (!/(?:<\\?xml|<nfeProc|<NFe)\\b/i.test(xml)) {\n    throw new Error(`O retorno não é um XML de NF-e válido: ${xml.slice(0, 300)}`);\n  }\n\n  resultados.push({\n    json: {\n      data: xml\n    }\n  });\n}\n\nreturn resultados;\n"
       },
-      "type": "n8n-nodes-base.extractFromFile",
-      "typeVersion": 1.1,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        1920,
-        32
+        2032,
+        960
       ],
-      "id": "19b93685-f3df-4168-9f65-77a79195e00a",
+      "id": "ab7b706a-653b-4cde-8840-0952bd47b2d6",
       "name": "EXTRAIR XML"
     },
     {
@@ -442,10 +457,10 @@
       "type": "n8n-nodes-base.splitInBatches",
       "typeVersion": 3,
       "position": [
-        3056,
-        192
+        3168,
+        1120
       ],
-      "id": "36840105-518c-4d08-b6c9-8de31ce97941",
+      "id": "94fccb29-e7fb-4b5d-983f-625250d42a5c",
       "name": "Loop Over Items"
     },
     {
@@ -455,10 +470,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2864,
-        192
+        2976,
+        1120
       ],
-      "id": "26277b50-19cd-4593-bfe4-a57fc16dc9bc",
+      "id": "32d095e9-9029-46fb-a877-ee20f3c8b5aa",
       "name": "MAPEAR CSV"
     },
     {
@@ -468,36 +483,36 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2736,
-        176
+        2848,
+        1104
       ],
-      "id": "88f12f29-5d70-4542-a97b-840cbd0c2577",
+      "id": "6d5bae2b-4337-4728-a3e9-fc5f2d53e2d2",
       "name": "ORGANIZAR CSV"
     },
     {
       "parameters": {
-        "jsCode": "const item = $input.item;\n\n// Verifica se o CSV existe\nif (!item.binary?.data) {\n  throw new Error('O CSV não possui o arquivo binário \"data\".');\n}\n\n// Recupera o conteúdo real do CSV\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nif (!buffer || buffer.length === 0) {\n  throw new Error('O CSV está vazio.');\n}\n\n// O GERAR CSV já criou o arquivo com o RPS no nome.\n// Ex.: 25160.csv → RPS 25160\nconst nomeArquivoCSV = item.binary.data.fileName;\n\nif (!nomeArquivoCSV) {\n  throw new Error('O CSV não possui nome de arquivo.');\n}\n\nconst numeroRps = nomeArquivoCSV\n  .trim()\n  .replace(/\\.csv$/i, '');\n\nif (!/^\\d+$/.test(numeroRps)) {\n  throw new Error(\n    `Nome de arquivo inesperado: \"${nomeArquivoCSV}\". RPS extraído: \"${numeroRps}\".`\n  );\n}\n\nif (!numeroRps) {\n  throw new Error(\n    'Não foi possível obter o Número Documento RPS pelo nome do CSV.'\n  );\n}\n\n// Remove zeros à esquerda para localizar o PDF físico\nconst numeroPdf = String(numeroRps).replace(/^0+/, '');\n\nif (!numeroPdf) {\n  throw new Error(\n    `O RPS \"${numeroRps}\" não possui um número válido para localizar o PDF.`\n  );\n}\n\nconst nomePdf = `${numeroPdf}.pdf`;\n\nreturn {\n  json: {\n    ...item.json,\n\n    numeroRps: numeroRps,\n\n    nomeArquivoCSV: `${numeroRps}.csv`,\n\n    base64CSV: buffer.toString('base64'),\n\n    caminhoCSV:\n      `\\\\\\\\SERVIDOR\\\\PastaCompartilhada\\\\${numeroRps}.csv`,\n\n    caminhoPDF:\n      `Z:\\\\${nomePdf}`\n  }\n};"
+        "jsCode": "const item = $input.item;\n\n// Verifica se o CSV existe\nif (!item.binary?.data) {\n  throw new Error('O CSV não possui o arquivo binário \"data\".');\n}\n\n// Recupera o conteúdo real do CSV\nconst buffer = await this.helpers.getBinaryDataBuffer(0, 'data');\n\nif (!buffer || buffer.length === 0) {\n  throw new Error('O CSV está vazio.');\n}\n\n// O GERAR CSV já criou o arquivo com o RPS no nome.\n// Ex.: 25160.csv → RPS 25160\nconst nomeArquivoCSV = item.binary.data.fileName;\n\nif (!nomeArquivoCSV) {\n  throw new Error('O CSV não possui nome de arquivo.');\n}\n\nconst numeroRps = nomeArquivoCSV\n  .trim()\n  .replace(/\\.csv$/i, '');\n\nif (!/^\\d+$/.test(numeroRps)) {\n  throw new Error(\n    `Nome de arquivo inesperado: \"${nomeArquivoCSV}\". RPS extraído: \"${numeroRps}\".`\n  );\n}\n\nif (!numeroRps) {\n  throw new Error(\n    'Não foi possível obter o Número Documento RPS pelo nome do CSV.'\n  );\n}\n\n// Remove zeros à esquerda para localizar o PDF físico\nconst numeroPdf = String(numeroRps).replace(/^0+/, '');\n\nif (!numeroPdf) {\n  throw new Error(\n    `O RPS \"${numeroRps}\" não possui um número válido para localizar o PDF.`\n  );\n}\n\nconst nomePdf = `${numeroPdf}.pdf`;\n\nreturn {\n  json: {\n    ...item.json,\n\n    numeroRps: numeroRps,\n\n    nomeArquivoCSV: `${numeroRps}.csv`,\n\n    base64CSV: buffer.toString('base64'),\n\n    caminhoCSV:\n      `\\\\\\\\SERVIDOR_REDE\\\\pasta\\\\LUPEON\\\\${numeroRps}.csv`,\n\n    caminhoPDF:\n      `Z:\\\\${nomePdf}`\n  }\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3504,
-        208
+        3616,
+        1136
       ],
-      "id": "b778935c-d1e9-4501-8077-f61185f7e218",
+      "id": "8c60c11e-825c-4cf2-bb42-e7a197adf62f",
       "name": "PREPARAR ARQUIVO"
     },
     {
       "parameters": {
-        "command": "=powershell -NoProfile -Command \"$rps='{{ $json.stdout.trim().replace(/\\.csv$/i, '') }}'; if ([string]::IsNullOrWhiteSpace($rps)) { throw 'RPS não recebido do node SALVAR CSV.' }; $numero=$rps.TrimStart('0'); if ([string]::IsNullOrWhiteSpace($numero)) { throw 'Número RPS inválido: ' + $rps }; $arquivo='Z:\\' + $numero + '.pdf'; $destino='\\\\SERVIDOR\\PastaCompartilhada\\' + $numero + '.pdf'; Write-Output ('RPS recebido: ' + $rps); Write-Output ('PDF de origem: ' + $arquivo); Write-Output ('Destino: ' + $destino); if (!(Test-Path -LiteralPath $arquivo)) { throw 'PDF de origem não encontrado: ' + $arquivo }; Move-Item -LiteralPath $arquivo -Destination $destino -Force; if (!(Test-Path -LiteralPath $destino)) { throw 'O PDF não foi encontrado no destino após a movimentação: ' + $destino }; Write-Output ('PDF movido com sucesso: ' + $destino)\""
+        "command": "=powershell -NoProfile -Command \"$rps='{{ $json.stdout.trim().replace(/\\.csv$/i, '') }}'; if ([string]::IsNullOrWhiteSpace($rps)) { throw 'RPS não recebido do node SALVAR CSV.' }; $numero=$rps.TrimStart('0'); if ([string]::IsNullOrWhiteSpace($numero)) { throw 'Número RPS inválido: ' + $rps }; $arquivo='Z:\\' + $numero + '.pdf'; $destino='\\\\SERVIDOR_REDE\\pasta\\LUPEON\\' + $numero + '.pdf'; Write-Output ('RPS recebido: ' + $rps); Write-Output ('PDF de origem: ' + $arquivo); Write-Output ('Destino: ' + $destino); if (!(Test-Path -LiteralPath $arquivo)) { throw 'PDF de origem não encontrado: ' + $arquivo }; Move-Item -LiteralPath $arquivo -Destination $destino -Force; if (!(Test-Path -LiteralPath $destino)) { throw 'O PDF não foi encontrado no destino após a movimentação: ' + $destino }; Write-Output ('PDF movido com sucesso: ' + $destino)\""
       },
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        4032,
-        208
+        4144,
+        1136
       ],
-      "id": "b0b14f9b-7e20-43e9-93cc-2a55220ccd39",
+      "id": "c1742654-48fd-4942-9b91-b7e1eb666f24",
       "name": "MOVER PDF"
     },
     {
@@ -507,10 +522,10 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        3696,
-        208
+        3808,
+        1136
       ],
-      "id": "3129e552-962c-4f5d-8608-49a02f08f425",
+      "id": "49197d1c-81a3-4930-9faf-b883c14b5ba5",
       "name": "SALVAR CSCV"
     },
     {
@@ -523,10 +538,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -1216,
-        -640
+        -1104,
+        288
       ],
-      "id": "8b575483-95e7-4997-8b83-dca5b2724ce3",
+      "id": "285c537f-3c6e-4c26-84bf-27dc1766c821",
       "name": "Sticky Note"
     },
     {
@@ -538,10 +553,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -784,
-        144
+        -672,
+        1072
       ],
-      "id": "5ed58497-cd1a-42a6-a982-a9702c8310c2",
+      "id": "824392af-1bba-43e2-8012-ca99eaa03025",
       "name": "Sticky Note1"
     },
     {
@@ -554,10 +569,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -576,
-        -672
+        -464,
+        256
       ],
-      "id": "fbb4572c-88f9-4769-810d-5de1c63be196",
+      "id": "8f101318-6292-4c1c-bc76-617c2538e185",
       "name": "Sticky Note2"
     },
     {
@@ -569,10 +584,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -400,
-        144
+        -288,
+        1072
       ],
-      "id": "afd1a102-ccc6-4dfc-aed9-414ce0d392e2",
+      "id": "d339ae29-11c7-4274-8e28-8aa1ad3f1dbf",
       "name": "Sticky Note3"
     },
     {
@@ -585,10 +600,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -256,
-        -272
+        -144,
+        656
       ],
-      "id": "791e70b0-ff16-4a34-a461-f96aa6c47d02",
+      "id": "6e9f9326-2ac4-4ffe-9323-6a5f1146b95f",
       "name": "Sticky Note4"
     },
     {
@@ -600,10 +615,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        208,
-        -544
+        320,
+        384
       ],
-      "id": "3b873caa-a6d0-4c53-b660-b042e00b49c7",
+      "id": "661f3698-ed01-4c51-9d31-eeef67fcf51e",
       "name": "Sticky Note5"
     },
     {
@@ -613,13 +628,13 @@
             {
               "id": "5197c63e-23ec-4bcb-a1e2-0d5c6a512d1b",
               "name": "CNPJ Embarcador",
-              "value": "00000000000000",
+              "value": "CNPJ_EMBARCADOR",
               "type": "string"
             },
             {
               "id": "9b865c1c-ae45-48ef-8d7c-2c94e0c480b2",
               "name": "CNPJ Transportadora",
-              "value": "00000000000000",
+              "value": "CNPJ_TRANSPORTADORA",
               "type": "string"
             },
             {
@@ -631,19 +646,19 @@
             {
               "id": "787bfc66-0ee7-4d5e-912c-5e94c1b9cc54",
               "name": "Razao Destinatário",
-              "value": "=Pepsico do Brasil",
+              "value": "=RAZAO_DESTINATARIO",
               "type": "string"
             },
             {
               "id": "1a1f1439-b764-4aa1-ba92-ca6c61cb3733",
               "name": "CNPJ Destinatário",
-              "value": "=00000000000000",
+              "value": "=CNPJ_EMBARCADOR",
               "type": "string"
             },
             {
               "id": "c007bd88-c6f2-4d00-b9fe-f158f95da986",
               "name": "CEP Origem",
-              "value": "=00000000",
+              "value": "=CEP_ORIGEM",
               "type": "string"
             },
             {
@@ -703,7 +718,7 @@
             {
               "id": "c776d5ec-3794-483a-bac6-9937a5b0a358",
               "name": "CEP Destino",
-              "value": "=00000000",
+              "value": "=CEP_DESTINO",
               "type": "string"
             },
             {
@@ -738,10 +753,10 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.5,
       "position": [
-        2256,
-        -128
+        2368,
+        800
       ],
-      "id": "e09acb36-72ab-4801-abeb-5b65287d4f4c",
+      "id": "75f70abc-0012-4541-9c51-4f7901ec8024",
       "name": "AJUSTAR CAMPOS DESLOCAMENTO"
     },
     {
@@ -751,10 +766,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        448,
-        -128
+        560,
+        800
       ],
-      "id": "ffe28126-2b4e-4a9b-b7ca-b4dd9dd36588",
+      "id": "2ac63b3c-304a-40a2-9c4f-062cd8e40834",
       "name": "EXTRAIR DADOS DESLOCAMENTO VAZIO"
     },
     {
@@ -764,10 +779,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        448,
-        192
+        560,
+        1120
       ],
-      "id": "474ddb2f-aac0-4182-80da-7fb52d3b3198",
+      "id": "3636b5ec-92e3-43d5-9643-dcd95d82faee",
       "name": "EXTRAIR DADOS PDF1"
     },
     {
@@ -779,25 +794,25 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        400,
-        -672
+        512,
+        256
       ],
-      "id": "00798ccb-7e75-4cd3-8b70-413dbb9dc2af",
+      "id": "391ffc90-edfe-435a-acc6-2940ba41c263",
       "name": "Sticky Note6"
     },
     {
       "parameters": {
-        "content": "## ZIMBRA LOGIN\n\nEste node usa um HTTP Request para enviar uma requisição ao servidor do Zimbra.\n\nURL:\nhttps://seu-webmail.exemplo.com.br/service/soap\n\nHTTPS:\nÉ HTTP protegido por TLS. Criptografa a comunicação entre o n8n e o servidor, protegendo os dados durante o transporte.\n\nPOST:\nMétodo HTTP utilizado para enviar dados ao servidor.\n\nBody:\nContém uma mensagem SOAP estruturada em XML. O `AuthRequest` informa ao Zimbra a conta e a senha para autenticação.\n\nContent-Type:\n`application/xml` informa ao servidor que o conteúdo enviado no Body está no formato XML.\n\nSOAP:\nProtocolo/formato de comunicação entre sistemas que utiliza XML para estruturar mensagens.\n\nAuthRequest:\nSolicita ao Zimbra a autenticação da conta.\n\nSe a autenticação for aceita, o Zimbra retorna uma resposta contendo um token de autenticação, que será utilizado pelos próximos requests.",
+        "content": "## ZIMBRA LOGIN\n\nEste node usa um HTTP Request para enviar uma requisição ao servidor do Zimbra.\n\nURL:\nhttps://SEU_WEBMAIL_ZIMBRA/service/soap\n\nHTTPS:\nÉ HTTP protegido por TLS. Criptografa a comunicação entre o n8n e o servidor, protegendo os dados durante o transporte.\n\nPOST:\nMétodo HTTP utilizado para enviar dados ao servidor.\n\nBody:\nContém uma mensagem SOAP estruturada em XML. O `AuthRequest` informa ao Zimbra a conta e a senha para autenticação.\n\nContent-Type:\n`application/xml` informa ao servidor que o conteúdo enviado no Body está no formato XML.\n\nSOAP:\nProtocolo/formato de comunicação entre sistemas que utiliza XML para estruturar mensagens.\n\nAuthRequest:\nSolicita ao Zimbra a autenticação da conta.\n\nSe a autenticação for aceita, o Zimbra retorna uma resposta contendo um token de autenticação, que será utilizado pelos próximos requests.",
         "height": 896,
         "color": 6
       },
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        576,
-        -1040
+        688,
+        -112
       ],
-      "id": "69e80a83-2e5f-41e8-a140-70714575b609",
+      "id": "90151d60-693d-47d5-a709-6bdfb6dd38c0",
       "name": "Sticky Note7"
     },
     {
@@ -810,10 +825,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        832,
-        -1120
+        944,
+        -192
       ],
-      "id": "31d8a80c-8a76-49ca-ac3d-c6031007106d",
+      "id": "3cca1961-a314-43e4-9569-7ae20ed22ed8",
       "name": "Sticky Note8"
     },
     {
@@ -825,10 +840,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1056,
-        -352
+        1168,
+        576
       ],
-      "id": "725a2d04-2a72-4a6e-9fa1-7bc107782d49",
+      "id": "82813327-c083-412d-b67e-f71e36577fa5",
       "name": "Sticky Note9"
     },
     {
@@ -840,10 +855,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1232,
-        -1056
+        1344,
+        -128
       ],
-      "id": "8a3628bc-875b-4ccf-bf77-92d3a36ebff5",
+      "id": "2d3143df-50a5-4268-976d-ce93e43c3b76",
       "name": "Sticky Note10"
     },
     {
@@ -855,15 +870,15 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1504,
-        -304
+        1616,
+        624
       ],
-      "id": "ad51685c-f3d9-4340-a076-befd8964ac66",
+      "id": "2636c53a-c597-4e18-897d-4c2d96945756",
       "name": "Sticky Note11"
     },
     {
       "parameters": {
-        "content": "## PEGAR XML\n\nGET\n\nid = 304323\npart = 2\nauth = qp (PARAMETRO QUERY)\nzauthtoken = TOKEN\ndisp = a (PEGAR COMO ATTACHMENT)",
+        "content": "## PEGAR XML\n\nPOST\nhttps://SEU_WEBMAIL_ZIMBRA/service/soap\nGetMsgRequest com messageId e part do XML",
         "height": 224,
         "width": 176,
         "color": 6
@@ -871,15 +886,15 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1680,
-        -352
+        1792,
+        576
       ],
-      "id": "31543e5f-7bfa-4c80-a821-bb7ba1fdc6bb",
+      "id": "c28b28c8-7203-4ce3-a098-3fd93dc3a4ce",
       "name": "Sticky Note12"
     },
     {
       "parameters": {
-        "content": "## EXTRAIR XML \nUsa o Extract from File para extrair o conteúdo do arquivo XML recebido pelo node anterior. O arquivo deixa de ser tratado apenas como um arquivo/binário e seu conteúdo XML fica disponível para os próximos nodes processarem.",
+        "content": "## EXTRAIR XML \nExtrai o conteúdo XML da tag <content> devolvida pelo Zimbra e decodifica entidades XML para os próximos nós processarem.",
         "height": 384,
         "width": 150,
         "color": 5
@@ -887,10 +902,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1888,
-        -496
+        2000,
+        432
       ],
-      "id": "d9c88f1b-43dd-41a8-930f-dfbea662de1c",
+      "id": "d865e626-219e-43d9-a3c2-0a584d2938ab",
       "name": "Sticky Note13"
     },
     {
@@ -902,10 +917,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2176,
-        -400
+        2288,
+        528
       ],
-      "id": "39d9b9a5-ee4f-433d-a563-8c7ae166d39d",
+      "id": "fa1b1e48-2e8b-437c-a08a-04c116f3dc27",
       "name": "Sticky Note14"
     },
     {
@@ -917,10 +932,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        368,
-        368
+        480,
+        1296
       ],
-      "id": "95b70cb1-a6f8-468a-91df-01bf69d67aba",
+      "id": "0a0d7efe-a42f-40b5-a8a1-3585fe402dc8",
       "name": "Sticky Note15"
     },
     {
@@ -933,10 +948,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2448,
-        336
+        2560,
+        1264
       ],
-      "id": "6fc7dbd0-1b0f-4494-a4dd-02b91ec30abf",
+      "id": "af1a3612-e84f-4459-82c4-e3d75fd95026",
       "name": "Sticky Note17"
     },
     {
@@ -947,10 +962,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2624,
-        -448
+        2736,
+        480
       ],
-      "id": "0485191a-e4ee-4a7f-85f3-7009074da6f3",
+      "id": "6b02199f-8aec-4ce1-b82c-2b5776afdcf3",
       "name": "Sticky Note18"
     },
     {
@@ -962,10 +977,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2800,
-        336
+        2912,
+        1264
       ],
-      "id": "c6ba8f53-d60b-48fb-9eaa-d892325dbbea",
+      "id": "783e2f26-8a68-490a-89cd-612d72ed2fd6",
       "name": "Sticky Note19"
     },
     {
@@ -978,15 +993,15 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3024,
-        -96
+        3136,
+        832
       ],
-      "id": "2077f6a5-5fbe-4b53-9f7b-3dda0774e621",
+      "id": "7727eea1-e724-4df0-b734-80a5fe0cea1e",
       "name": "Sticky Note20"
     },
     {
       "parameters": {
-        "content": "## SALVAR CSV\n```powershell -NoProfile -Command \"...\"```\n- Abra o PowerShell, sem carregar perfil, e execute o que está entre aspas.\n```$bytes=[Convert]::FromBase64String('{{ $json.base64CSV }}')```\n- \"Crie uma variável chamada $bytes e coloque nela os bytes obtidos ao decodificar o Base64 do CSV.\"\n```[IO.File]::WriteAllBytes('{{ $json.caminhoCSV }}',$bytes) ```\n- Escreves todos os bytes da variavel \"bytes\" (que contém os dados) e joga no caminho especificado pela sintaxe n8n",
+        "content": "## SALVAR CSV\n```powershell -NoProfile -Command \"...\"```\n- Abra o PowerShell, sem carregar perfil, e execute o que está entre aspas.\n```$bytes=[Convert]::FromBase64String('{{$json.base64CSV }}')```\n- \"Crie uma variável chamada $bytes e coloque nela os bytes obtidos ao decodificar o Base64 do CSV.\"\n```[IO.File]::WriteAllBytes('{{ $json.caminhoCSV }}',$bytes) ```\n- Escreves todos os bytes da variavel \"bytes\" (que contém os dados) e joga no caminho especificado pela sintaxe n8n",
         "height": 320,
         "width": 358,
         "color": 3
@@ -994,10 +1009,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3600,
-        -128
+        3712,
+        800
       ],
-      "id": "bd73c96c-83f5-4451-a2a8-b4d3c27d0576",
+      "id": "b530153e-bf7c-43dc-bc4f-43ea7dd37e82",
       "name": "Sticky Note22"
     },
     {
@@ -1009,10 +1024,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3984,
-        416
+        4096,
+        1344
       ],
-      "id": "7bd06bdb-6397-491f-b80b-c9387cde75ef",
+      "id": "a9980726-35fa-4797-866e-eac6d3905863",
       "name": "Sticky Note23"
     },
     {
@@ -1042,10 +1057,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        -48,
-        16
+        64,
+        944
       ],
-      "id": "a6d8a63b-7ae8-4bd9-91c1-4968370b8f58",
+      "id": "db1f39d1-89ca-4aff-9e37-426a74fed95d",
       "name": "If"
     },
     {
@@ -1056,10 +1071,10 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3456,
-        400
+        3568,
+        1328
       ],
-      "id": "86c60d97-2c63-4c36-b9bc-d8503bcf89a0",
+      "id": "c4994749-da53-497f-bd22-703aadfd0527",
       "name": "Sticky Note21"
     },
     {
@@ -1067,10 +1082,10 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.2,
       "position": [
-        2560,
-        160
+        2672,
+        1088
       ],
-      "id": "cb94f2c4-aadc-4090-86ec-0d5b440853b0",
+      "id": "f19f75a0-8738-42ab-a6af-fff5d4637dae",
       "name": "Merge"
     },
     {
@@ -1100,10 +1115,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.4,
       "position": [
-        -992,
-        32
+        -880,
+        960
       ],
-      "id": "a48fc5cf-f128-4fb4-8a0e-f99f8169e20d",
+      "id": "0491a5f7-0682-4cf0-8146-e7cab66c184d",
       "name": "If1"
     },
     {
@@ -1111,11 +1126,139 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        -928,
-        336
+        -816,
+        1264
       ],
-      "id": "e05ca895-f59d-41cd-b8f5-c5c437470ab9",
+      "id": "31a39960-668a-47ae-9ac3-dd157dd2389f",
       "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU_WEBMAIL_ZIMBRA/service/soap",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Cookie",
+              "value": "=ZM_AUTH_TOKEN={{ $(\"ZIMBRA LOGIN\").first().json[\"data\"].match(/<authToken>(.*?)<\\/authToken>/)[1] }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/xml",
+        "body": "=<soap:Envelope xmlns:soap=\"http://www.w3.org/2003/05/soap-envelope\">\n  <soap:Body>\n    <GetMsgRequest xmlns=\"urn:zimbraMail\">\n      <m id=\"{{ $json.messageId }}\" raw=\"1\"/>\n    </GetMsgRequest>\n  </soap:Body>\n</soap:Envelope>\n",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1776,
+        208
+      ],
+      "id": "751b3063-0f3c-4113-9ec6-7aed3c6a889c",
+      "name": "PEGAR XML",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst staticData = $getWorkflowStaticData('global');\nconst agora = Date.now();\nconst tokenValido =\n  Boolean(staticData.zimbraToken) &&\n  Number(staticData.zimbraTokenExp || 0) > agora;\n\nreturn items.map(item => ({\n  json: {\n    ...item.json,\n    precisaLogin: !tokenValido,\n    authToken: tokenValido ? staticData.zimbraToken : ''\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        960
+      ],
+      "id": "5ea4248a-69ec-4bf6-8cdc-f81e872ec5e5",
+      "name": "VERIFICAR TOKEN"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-2222-4aaa-8bbb-000000000002",
+              "leftValue": "={{ $json.precisaLogin }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        752,
+        944
+      ],
+      "id": "674a7277-9372-44f8-90c0-44ae4a3aba42",
+      "name": "Precisa Login?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = String($input.first().json.data || '');\nconst match = raw.match(/<authToken>(.*?)<\\/authToken>/);\n\nif (!match) {\n  throw new Error(`ZIMBRA LOGIN não retornou <authToken>: ${raw.slice(0, 300)}`);\n}\n\nconst token = match[1];\nconst staticData = $getWorkflowStaticData('global');\nstaticData.zimbraToken = token;\nstaticData.zimbraTokenExp = Date.now() + 30 * 60 * 1000;\n\nreturn $('EXTRAIR DADOS PDF').all().map(item => ({\n  json: {\n    ...item.json,\n    authToken: token\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        864
+      ],
+      "id": "4ebfb539-2392-4711-b163-c9c2464bef95",
+      "name": "SALVAR TOKEN"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nif (items.length > 0 && !items[0].json.authToken) {\n  throw new Error('authToken vazio antes de buscar no Zimbra.');\n}\nreturn items;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        960
+      ],
+      "id": "ddc633fe-124d-41f6-8869-a0f64570b426",
+      "name": "TOKEN PRONTO"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst staticData = $getWorkflowStaticData('global');\nconst agora = Date.now();\n\nif (!staticData.cooldownNFs) staticData.cooldownNFs = {};\n\nfor (const [arq, expiraEm] of Object.entries(staticData.cooldownNFs)) {\n  if (expiraEm <= agora) {\n    delete staticData.cooldownNFs[arq];\n  }\n}\n\nreturn items.filter(item => !staticData.cooldownNFs[item.json.arquivo]);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -592,
+        944
+      ],
+      "id": "3dc24dbb-5dff-4172-b51c-ea2e27e7bdbd",
+      "name": "FILTRAR COOLDOWN"
     }
   ],
   "pinData": {},
@@ -1146,7 +1289,7 @@
       "main": [
         [
           {
-            "node": "LER PDFS",
+            "node": "FILTRAR COOLDOWN",
             "type": "main",
             "index": 0
           }
@@ -1190,7 +1333,7 @@
       "main": [
         [
           {
-            "node": "ZIMBRA LOGIN",
+            "node": "VERIFICAR TOKEN",
             "type": "main",
             "index": 0
           }
@@ -1201,7 +1344,7 @@
       "main": [
         [
           {
-            "node": "ZIMBRA BUSCAR NF",
+            "node": "SALVAR TOKEN",
             "type": "main",
             "index": 0
           }
@@ -1252,6 +1395,17 @@
         ]
       ]
     },
+    "GERAR CSV": {
+      "main": [
+        [
+          {
+            "node": "PREPARAR ARQUIVO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "PEGAR ID DO EMAIL": {
       "main": [
         [
@@ -1263,22 +1417,22 @@
         ]
       ]
     },
-    "ZIMBRA PEGAR EMAIL": {
+    "LOCALIZAR XML": {
       "main": [
         [
           {
-            "node": "LOCALIZAR XML",
+            "node": "PEGAR XML1",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "LOCALIZAR XML": {
+    "ZIMBRA PEGAR EMAIL": {
       "main": [
         [
           {
-            "node": "PEGAR XML1",
+            "node": "LOCALIZAR XML",
             "type": "main",
             "index": 0
           }
@@ -1312,17 +1466,6 @@
         [
           {
             "node": "XML PARA JSON",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "GERAR CSV": {
-      "main": [
-        [
-          {
-            "node": "PREPARAR ARQUIVO",
             "type": "main",
             "index": 0
           }
@@ -1374,22 +1517,22 @@
         ]
       ]
     },
-    "SALVAR CSCV": {
+    "MOVER PDF": {
       "main": [
         [
           {
-            "node": "MOVER PDF",
+            "node": "Loop Over Items",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "MOVER PDF": {
+    "SALVAR CSCV": {
       "main": [
         [
           {
-            "node": "Loop Over Items",
+            "node": "MOVER PDF",
             "type": "main",
             "index": 0
           }
@@ -1480,6 +1623,68 @@
           }
         ]
       ]
+    },
+    "VERIFICAR TOKEN": {
+      "main": [
+        [
+          {
+            "node": "Precisa Login?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precisa Login?": {
+      "main": [
+        [
+          {
+            "node": "ZIMBRA LOGIN",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TOKEN PRONTO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SALVAR TOKEN": {
+      "main": [
+        [
+          {
+            "node": "TOKEN PRONTO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TOKEN PRONTO": {
+      "main": [
+        [
+          {
+            "node": "ZIMBRA BUSCAR NF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FILTRAR COOLDOWN": {
+      "main": [
+        [
+          {
+            "node": "LER PDFS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -1487,12 +1692,12 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "851e5c9d-de75-406d-b881-5349d464180d",
+  "versionId": "VERSION_ID",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "INSTANCE_ID"
   },
   "nodeGroups": [],
-  "id": "BHgwPSR57jO1wyEo",
+  "id": "WORKFLOW_ID",
   "tags": []
 }
