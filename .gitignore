@@ -1,10 +1,13 @@
-# Dependências Node.js (b2c-bot)
-node_modules/
-
-# Logs e variáveis de ambiente locais
-*.log
+# =========================================================================
+# Variáveis de ambiente e credenciais locais (NUNCA subir para o GitHub)
+# =========================================================================
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
 
 # Arquivos de saída/testes operacionais (evita subir dados reais por acidente)
 *.csv
@@ -17,3 +20,36 @@ node_modules/
 desktop.ini
 Thumbs.db
 .DS_Store
+
+
+# =========================================================================
+# Backups locais NÃO sanitizados dos workflows (com senhas, IDs ou chaves)
+# Use esta pasta/padrão para restaurar rápido se um fluxo quebrar
+# =========================================================================
+backups/
+local-backups/
+*_privado.json
+*-privado.json
+*.local.json
+*.backup.json
+
+
+
+# =========================================================================
+# Arquivos temporários, payloads e prints de debug dos robôs Playwright
+# =========================================================================
+payload.b64
+*.b64
+temp_canhotos/
+debug_*.png
+**/temp/
+*.log
+
+# =========================================================================
+# Dependências e arquivos de sistema / editor
+# =========================================================================
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
